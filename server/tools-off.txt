@@ -1,0 +1,35 @@
+# Tools of the server's mail and calendar preset that our containers do NOT offer.
+# One tool per line, then # why. Dockerfile.ms365 builds the filter from this file; the build stops
+# when a name here is not in the server's preset (renamed after a version bump?), so nothing comes
+# back unnoticed. This is our policy: adjust it to yours, rebuild (scripts/deploy.sh <server> run) and run
+# scripts/tools-doc.sh. See PERMISSIONS.md for what each Microsoft permission allows.
+
+# Mail rules run on after the conversation, unseen: they can forward, redirect or delete every
+# incoming mail. A person creates rules in Outlook; coworkers can list them (list-mail-rules).
+create-mail-rule
+update-mail-rule
+delete-mail-rule
+
+# Out-of-office, working hours, time zone, language. Its permission, MailboxSettings.ReadWrite, is
+# not requested either (scripts/rerun-azure-apps.sh), so Microsoft refuses rules and settings changes too.
+update-mailbox-settings
+
+# Sharing the calendar with someone else: lasting and unseen. Calendars.ReadWrite also covers
+# normal appointments, so the permission cannot be narrowed: this filter is the only lock.
+create-my-calendar-permission
+update-my-calendar-permission
+delete-my-calendar-permission
+
+# Deleting past Deleted Items (Shift+Delete). delete-mail-message stays: it moves to Deleted Items,
+# where the user can restore it. Mail.ReadWrite covers both, so again only this filter.
+delete-mail-message-skip-deleted-items
+
+# Creating new Outlook categories. Harmless by itself, but it is the only tool left that needs
+# MailboxSettings.ReadWrite: with it off, the server no longer asks for that permission at sign-in
+# (it builds its request from the enabled tools). Putting an existing category on a message goes
+# through update-mail-message (Mail.ReadWrite) and keeps working.
+create-outlook-category
+
+# Changing a room's settings for the whole organisation (Place.ReadWrite.All, admin consent). Only
+# offered in the server's organisation mode, which we do not use; off in case someone turns it on.
+update-place

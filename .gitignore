@@ -1,0 +1,5 @@
+# Real settings stay out of git: copy the .example files.
+mcp.conf
+servers/*.conf
+!servers/example.conf
+mail-apps.env

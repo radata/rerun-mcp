@@ -1,0 +1,63 @@
+# MCP apps for Rerun: one container per Microsoft account type.
+# Always through mcp-apps.sh, or: docker compose --env-file mcp.conf ...
+#
+#   ms365-work       Microsoft 365 (work and school accounts), authority /organizations
+#   ms365-personal   Outlook.com and other personal Microsoft accounts, authority /consumers
+#
+# Both: mail and calendar only (no Teams/SharePoint/files), read and send. Mail rules are
+# read only (Dockerfile.ms365). MS365_MCP_REQUIRE_CONFIRM: deletes and other destructive
+# calls are refused unless the call carries confirm: true (a soft gate: the model sets it).
+# Loopback only; the proxy publishes them. A redirect_uri other than this server's
+# Rerun callback is refused (MS365_MCP_ALLOWED_REDIRECT_URIS).
+name: rerun-mcp
+
+x-ms365: &ms365
+  build:
+    context: .
+    dockerfile: Dockerfile.ms365
+    args:
+      MS365_MCP_VERSION: ${MS365_MCP_VERSION:?set in mcp.conf}
+  image: rerun-mcp-ms365:${MS365_MCP_VERSION}
+  # Production: back after a reboot. A test bench that runs Rerun on demand sets MCP_RESTART=no.
+  restart: ${MCP_RESTART:-unless-stopped}
+  # Public DNS, not the LAN's own resolver. The server fetches Rerun's client metadata
+  # (client_id is a URL on RERUN_APP_URL) and refuses a LAN address. Its check asks a
+  # DNS server directly (dns.Resolver), so /etc/hosts (extra_hosts) does not help where a
+  # LAN DNS rewrite hands out private addresses. With public DNS it sees what the outside
+  # world sees and connects through the front door. These containers only need public
+  # names: Rerun's, and login.microsoftonline.com / graph.microsoft.com.
+  dns: ["1.1.1.1", "9.9.9.9"]
+  read_only: true
+  tmpfs: [/tmp, /home/node/.config]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+
+services:
+  ms365-work:
+    <<: *ms365
+    container_name: rerun-mcp-ms365-work
+    command: ["--http", "0.0.0.0:3000", "--public-url", "${MS365_WORK_PUBLIC_URL:?made by mcp-apps.sh}", "--enabled-tools-file", "/etc/ms365-tools.txt"]
+    environment:
+      MS365_MCP_CLIENT_ID: ${MS365_WORK_CLIENT_ID:?set in mcp.conf}
+      MS365_MCP_TENANT_ID: organizations
+      MS365_MCP_REQUIRE_CONFIRM: "true"
+      MS365_MCP_ALLOWED_REDIRECT_URIS: ${RERUN_APP_URL:?set in mcp.conf}/api/mcp/oauth/callback
+    ports:
+      - "127.0.0.1:${MS365_WORK_PORT:?set in mcp.conf}:3000"
+
+  ms365-personal:
+    <<: *ms365
+    container_name: rerun-mcp-ms365-personal
+    command: ["--http", "0.0.0.0:3000", "--public-url", "${MS365_PERSONAL_PUBLIC_URL:?made by mcp-apps.sh}", "--enabled-tools-file", "/etc/ms365-tools.txt"]
+    environment:
+      MS365_MCP_CLIENT_ID: ${MS365_PERSONAL_CLIENT_ID:?set in mcp.conf}
+      MS365_MCP_TENANT_ID: consumers
+      MS365_MCP_REQUIRE_CONFIRM: "true"
+      MS365_MCP_ALLOWED_REDIRECT_URIS: ${RERUN_APP_URL:?set in mcp.conf}/api/mcp/oauth/callback
+    ports:
+      - "127.0.0.1:${MS365_PERSONAL_PORT:?set in mcp.conf}:3000"

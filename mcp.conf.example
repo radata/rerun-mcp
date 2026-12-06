@@ -1,0 +1,14 @@
+# Rerun MCP apps: what every server shares. Copy to mcp.conf in the config folder (../rerun-mcp-conf, or RERUN_MCP_CONF).
+# What differs per server is in its servers/<name>.conf; scripts/deploy.sh puts the two together
+# into the mcp.conf that server runs with. A key may be in only one of the two.
+# Nothing secret: the Microsoft apps are public clients (PKCE), there is no client secret.
+
+
+# Pinned @softeria/ms-365-mcp-server (MIT). Raise it on purpose, after reading the changelog.
+MS365_MCP_VERSION=0.195.0
+
+# The front door: the public host whose proxy the MCP names point to (DNS CNAME), and its IP.
+# The IP is what extra_hosts needs where a LAN DNS rewrite hands out a private address,
+# which both Rerun and the MCP server refuse (SSRF guards).
+FRONT_DOOR_HOST=<front door host, e.g. edge.example.com>
+FRONT_DOOR_IP=<its public IP>

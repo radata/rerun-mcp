@@ -1,0 +1,24 @@
+# @softeria/ms-365-mcp-server (MIT), pinned. Runs in HTTP mode as a pure OAuth proxy:
+# each request carries the signed-in user's own Microsoft token (no token, 401), so
+# the container keeps no mailbox tokens. No install scripts, no optional extras
+# (keytar and the Azure Key Vault parts are only for modes we do not use).
+FROM node:26-slim
+ARG MS365_MCP_VERSION
+RUN test -n "$MS365_MCP_VERSION" \
+ && npm install -g --omit=optional --ignore-scripts "@softeria/ms-365-mcp-server@${MS365_MCP_VERSION}" \
+ && npm cache clean --force
+# The tools: the mail and calendar presets of THIS version, minus tools-off.txt (our policy, with
+# the reason per tool), plus get-current-user. --preset would override any extra filter, so
+# build-filter.mjs writes the allow list to a file at build time and the containers start with
+# --enabled-tools-file. The build stops when tools-off.txt names a tool the preset lacks.
+COPY tools-off.txt /etc/ms365-tools-off.txt
+COPY build-filter.mjs /tmp/build-filter.mjs
+RUN node /tmp/build-filter.mjs && rm /tmp/build-filter.mjs \
+ && test -s /etc/ms365-tools.txt && ! grep -qE '(create|update|delete)-mail-rule' /etc/ms365-tools.txt
+# Its own log files go to /tmp (tmpfs in compose): nothing written to disk, the
+# root filesystem stays read-only. Console output is what `docker logs` shows.
+ENV NODE_ENV=production MS365_MCP_USE_KEYTAR=0 MS365_MCP_LOG_DIR=/tmp/logs
+USER node
+WORKDIR /home/node
+EXPOSE 3000
+ENTRYPOINT ["ms-365-mcp-server"]
