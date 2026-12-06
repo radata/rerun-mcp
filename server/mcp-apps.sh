@@ -133,6 +133,10 @@ if [ ! -f "$RERUN_ENV_FILE" ]; then info "$(t "Gmail skipped: $RERUN_ENV_FILE no
 else grep -q '^RERUN_GMAIL_MCP_CLIENT_ID=..*' "$RERUN_ENV_FILE" && gmail=on
   [ "$gmail" = on ] || info "$(t "Gmail skipped: RERUN_GMAIL_MCP_CLIENT_ID is empty in $RERUN_ENV_FILE" "Gmail overgeslagen: RERUN_GMAIL_MCP_CLIENT_ID is leeg in $RERUN_ENV_FILE")"; fi
 psql_db() { docker exec -i "$RERUN_DB_CONTAINER" psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -qtA "$@"; }
+if [ "$(docker inspect -f '{{.State.Running}}' "$RERUN_DB_CONTAINER" 2>/dev/null)" != true ]; then
+  todo "$(t "Rerun's database ($RERUN_DB_CONTAINER) is not running: start Rerun, then run this again. The MCP containers are up; only the catalog waits." "Rerun's database ($RERUN_DB_CONTAINER) draait niet: start Rerun en draai dit opnieuw. De MCP-containers draaien; alleen de catalogus wacht.")"
+  exit 1
+fi
 composio=$(psql_db -c "select count(*) from public.services s where s.enabled and s.manifest ? 'authMethods' and jsonb_array_length(s.manifest->'authMethods')>0 and not exists (select 1 from jsonb_array_elements(s.manifest->'authMethods') m where m->>'kind' <> 'composio')")
 if [ "$MODE" = run ]; then
   psql_db -v app_url="${RERUN_APP_URL%/}" -v work_url="$work_url" -v personal_url="$personal_url" -v gmail="$gmail" < catalog.sql | sed 's/^/  /'
