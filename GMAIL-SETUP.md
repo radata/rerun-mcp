@@ -1,7 +1,8 @@
 # Gmail app for Rerun (Google's own MCP server)
 
-> **Not tested by us:** we do not use Gmail. Read the Gmail part of [PERMISSIONS.md](PERMISSIONS.md)
-> and check the scopes on your own account before you rely on it.
+> **Tested with a personal Google account only:** sign-in and creating a draft work. Google Workspace
+> accounts are not tested, and we do not use Gmail for our own mail. Read the Gmail part of
+> [PERMISSIONS.md](PERMISSIONS.md) and check the scopes on your own account before you rely on it.
 
 Google runs the server (`https://gmailmcp.googleapis.com/mcp/v1self`), so there is no
 container here. Rerun only needs an OAuth client of ours, once, for all our Rerun servers.

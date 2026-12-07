@@ -61,8 +61,9 @@ lock: the model sets it itself after asking the user.
 
 ## Gmail
 
-Sign-in screen: your own Google OAuth client (`GMAIL-SETUP.md`), Google's own MCP server. **We do not use
-Gmail ourselves, so this part is not tested by us:** check it on your own account before you rely on it.
+Sign-in screen: your own Google OAuth client (`GMAIL-SETUP.md`), Google's own MCP server. **Tested with a
+personal Google account only** (sign-in, creating a draft). Google Workspace accounts are not tested, and we do
+not use Gmail for our own mail: check it on your own account before you rely on it.
 
 | Permission | What it allows the coworker | In our policy |
 |---|---|---|
