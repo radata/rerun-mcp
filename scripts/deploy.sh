@@ -2,6 +2,8 @@
 # Puts the MCP apps (Microsoft 365, Outlook.com) on a Rerun server and runs mcp-apps.sh there.
 #
 #   bash scripts/deploy.sh <server> [plan|run]     server = a servers/<server>.conf; plan is the default
+#   bash scripts/deploy.sh all [plan|run]          every servers/*.conf, one after the other, stops at the
+#                                                  first failure; a server with DEPLOY_ALL=no is left out
 #
 # plan changes no container and no catalog on the server, but it does copy the files over.
 # The server gets REMOTE_DIR/rerun-mcp (next to its rerun/), with an mcp.conf made of the
@@ -22,7 +24,18 @@ servers() { ls "$CFG"/servers/*.conf 2>/dev/null | sed 's#.*/##; s#\.conf$##' | 
 # Server and mode in either order; a stray comma is ignored.
 SERVER=; MODE=plan
 for a in "$@"; do case ${a%,} in plan|run) MODE=${a%,} ;; *) SERVER=${a%,} ;; esac; done
-[ -n "$SERVER" ] || { echo "usage: bash scripts/deploy.sh <server> [plan|run]   servers: $(servers)" >&2; exit 64; }
+[ -n "$SERVER" ] || { echo "usage: bash scripts/deploy.sh <server>|all [plan|run]   servers: $(servers)" >&2; exit 64; }
+# all: every server of the config folder (their names live there, not in this repo).
+if [ "$SERVER" = all ]; then
+  done_=(); skipped=()
+  for s in $(servers); do
+    if grep -qE "^DEPLOY_ALL=['\"]?no" "$CFG/servers/$s.conf"; then skipped+=("$s"); continue; fi
+    echo; bash "$0" "$s" "$MODE" || { echo; echo "stopped at $s (done: ${done_[*]:-none}; not started: the rest)" >&2; exit 1; }
+    done_+=("$s")
+  done
+  echo; echo "== all ($MODE): ${done_[*]:-none}${skipped[*]:+; left out (DEPLOY_ALL=no): ${skipped[*]}}"
+  exit 0
+fi
 CONF=$CFG/servers/$SERVER.conf; SHARED=$CFG/mcp.conf
 [ -f "$CONF" ] || { echo "no $CONF (servers: $(servers)); start from servers/example.conf" >&2; exit 1; }
 [ -f "$SHARED" ] || { echo "no $SHARED: copy mcp.conf.example there and fill it in" >&2; exit 1; }
