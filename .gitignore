@@ -3,3 +3,5 @@ mcp.conf
 servers/*.conf
 !servers/example.conf
 mail-apps.env
+
+*manual_src*

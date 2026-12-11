@@ -5,6 +5,7 @@
 #   bash rerun-azure-apps.sh plan        # (scripts/ of the repo, or uploaded alone) shows what it would do, changes nothing
 #   bash rerun-azure-apps.sh run         # does it
 #   bash rerun-azure-apps.sh plan nl     # same, in Dutch (en is the default)
+#   bash rerun-azure-apps.sh version     # which version this copy is (also on the first line of plan/run)
 #
 # The Rerun sites (each gets its return address), first found wins:
 #   1. as arguments:  bash rerun-azure-apps.sh plan https://rerun.example.com https://rerun.example.nl
@@ -18,7 +19,8 @@
 #   1. "Rerun Mail - Work":     multi-tenant, work and school accounts only (Microsoft 365)
 #   2. "Rerun Mail - Personal": personal Microsoft accounts only (Outlook.com, Hotmail, Live)
 #   Both: public client (PKCE), NO secret and NO certificate; delegated permissions for
-#   mail and calendar of the signed-in user only (read, write, send); one exact return
+#   mail and calendar of the signed-in user only (read, write, send); Work also the shared
+#   mailboxes that user has in Exchange (Full Access, Send As); one exact return
 #   address per Rerun site: <site>/api/mcp/oauth/callback. Existing return addresses are kept.
 #   3. prints the two app IDs for servers/<name>.conf of every Rerun server that uses these apps.
 #
@@ -29,9 +31,13 @@
 # removes it under Enterprise applications; we can disable either app here.
 set -Eeuo pipefail
 
+# Raise on every change, so a copy uploaded to Cloud Shell (which keeps nothing between sessions)
+# shows on its first line whether it is the current one.
+VERSION="2026-12-11.1"   # shared mailboxes (Work: Mail.*.Shared, Calendars.Read.Shared)
+
 # Arguments in any order: plan|run, en|nl, and the sites (https://...), which win over RERUN_URLS.
 MODE=plan; UI_LANG=en; ARG_URLS=""
-for a in "$@"; do case $a in plan|run) MODE=$a ;; en|nl) UI_LANG=$a ;; http*) ARG_URLS="$ARG_URLS $a" ;; *) MODE=$a ;; esac; done
+for a in "$@"; do case $a in version|--version) echo "rerun-azure-apps.sh $VERSION"; exit 0 ;; plan|run) MODE=$a ;; en|nl) UI_LANG=$a ;; http*) ARG_URLS="$ARG_URLS $a" ;; *) MODE=$a ;; esac; done
 [ -z "$ARG_URLS" ] || RERUN_URLS=$ARG_URLS
 # ---- the Rerun sites: see the top of this file ----------------------------------------------
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -63,7 +69,17 @@ SCOPES="
 "
 # Not asked for: MailboxSettings.ReadWrite: mail rules (can forward or delete all incoming mail) and
 # mailbox settings changes. Add it only together with removing those tools from tools-off.txt.
-SCOPES=$(printf '%s\n' "$SCOPES" | sed 's/#.*//' | tr -s ' \n' ' ' | sed 's/^ //; s/ $//')
+# Work app only: shared mailboxes. Delegated, so they reach exactly the mailboxes the signed-in user
+# has in Exchange: Full Access (read, drafts) and Send As / Send on Behalf (send). Nothing tenant-wide.
+WORK_EXTRA_SCOPES="
+  Mail.Read.Shared           # read shared mailboxes the user has Full Access to
+  Mail.ReadWrite.Shared      # drafts, move, flag in those mailboxes
+  Mail.Send.Shared           # send from them (needs Send As or Send on Behalf in Exchange)
+  Calendars.Read.Shared       # find-meeting-times: free/busy of attendees (org mode adds it)
+"
+clean_scopes() { printf '%s\n' "$1" | sed 's/#.*//' | tr -s ' \n' ' ' | sed 's/^ //; s/ $//'; }
+SCOPES=$(clean_scopes "$SCOPES")
+WORK_SCOPES="$SCOPES $(clean_scopes "$WORK_EXTRA_SCOPES")"
 
 case "$UI_LANG" in en|nl) ;; *) UI_LANG=en ;; esac
 t() { if [ "$UI_LANG" = nl ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
@@ -87,7 +103,7 @@ command -v jq >/dev/null || die "jq $(t 'not found' 'niet gevonden')"
 
 TENANT=$(az account show --query tenantId -o tsv) || die "$(t 'not signed in: az login' 'niet ingelogd: az login')"
 TENANT_NAME=$(az rest --method GET --url https://graph.microsoft.com/v1.0/organization --query 'value[0].displayName' -o tsv 2>/dev/null || echo "?")
-printf '%sRerun Mail apps%s  %s (%s) · %s\n' "$B" "$R" "$TENANT_NAME" "$TENANT" "$MODE"
+printf '%sRerun Mail apps%s  v%s · %s (%s) · %s\n' "$B" "$R" "$VERSION" "$TENANT_NAME" "$TENANT" "$MODE"
 [ "$MODE" = plan ] && info "$(t 'plan: nothing is changed' 'plan: er wordt niets veranderd')"
 
 REDIRECTS=$(for u in $RERUN_URLS; do printf '%s/api/mcp/oauth/callback\n' "${u%/}"; done | jq -R . | jq -s .)
@@ -99,16 +115,20 @@ info "$(t 'return addresses:' 'terugkeeradressen:') $(echo "$REDIRECTS" | jq -r 
 GRAPH_SCOPES=$(az ad sp show --id "$GRAPH_APP" --query 'oauth2PermissionScopes[].{id: id, value: value}' -o json)
 GRAPH_SCOPES_FILE=$(mktemp); trap 'rm -f "$GRAPH_SCOPES_FILE"' EXIT
 printf '%s' "$GRAPH_SCOPES" > "$GRAPH_SCOPES_FILE"
-ACCESS=$(for s in $SCOPES; do
-  id=$(echo "$GRAPH_SCOPES" | jq -r --arg v "$s" '.[] | select(.value == $v) | .id')
-  [ -n "$id" ] || die "$(t 'unknown Graph permission:' 'onbekende Graph-permissie:') $s"
-  jq -n --arg id "$id" '{id: $id, type: "Scope"}'
-done | jq -s --arg app "$GRAPH_APP" '[{resourceAppId: $app, resourceAccess: .}]')
+# $1: the permission names -> requiredResourceAccess JSON.
+access_for() {
+  for s in $1; do
+    id=$(echo "$GRAPH_SCOPES" | jq -r --arg v "$s" '.[] | select(.value == $v) | .id')
+    [ -n "$id" ] || die "$(t 'unknown Graph permission:' 'onbekende Graph-permissie:') $s"
+    jq -n --arg id "$id" '{id: $id, type: "Scope"}'
+  done | jq -s --arg app "$GRAPH_APP" '[{resourceAppId: $app, resourceAccess: .}]'
+}
 
 declare -A APP_ID
-# $1 display name, $2 signInAudience
+# $1 display name, $2 signInAudience, $3 the permission names
 ensure_app() {
-  local name="$1" audience="$2" obj appid existing body
+  local name="$1" audience="$2" scopes="$3" obj appid existing body access
+  access=$(access_for "$scopes")
   obj=$(az ad app list --display-name "$name" --query '[0].id' -o tsv)
   if [ -z "$obj" ]; then
     if [ "$MODE" = plan ]; then todo "$(t 'would create' 'zou aanmaken') \"$name\" ($audience)"; APP_ID[$name]="(new)"; return; fi
@@ -122,13 +142,13 @@ ensure_app() {
   local have want added removed
   have=$(az ad app show --id "$obj" --query "requiredResourceAccess[?resourceAppId=='$GRAPH_APP'].resourceAccess[].id" -o json \
     | jq -r --slurpfile g "$GRAPH_SCOPES_FILE" '.[] as $i | ($g[0][] | select(.id == $i) | .value) // $i' | sort)
-  want=$(printf '%s\n' $SCOPES | sort)
+  want=$(printf '%s\n' $scopes | sort)
   added=$(comm -13 <(echo "$have") <(echo "$want") | tr '\n' ' ')
   removed=$(comm -23 <(echo "$have") <(echo "$want") | tr '\n' ' ')
   [ -z "${added// /}" ] || todo "$(t 'permissions added:' 'permissies erbij:') $added"
   [ -z "${removed// /}" ] || todo "$(t 'permissions removed:' 'permissies eraf:') $removed"
   [ -n "${added// /}${removed// /}" ] || ok "$(t 'permissions unchanged:' 'permissies ongewijzigd:') $(echo $want)"
-  body=$(jq -n --arg aud "$audience" --argjson redir "$(jq -n --argjson a "$existing" --argjson b "$REDIRECTS" '($a // []) + $b | unique')" --argjson access "$ACCESS" \
+  body=$(jq -n --arg aud "$audience" --argjson redir "$(jq -n --argjson a "$existing" --argjson b "$REDIRECTS" '($a // []) + $b | unique')" --argjson access "$access" \
     '{signInAudience: $aud, isFallbackPublicClient: true, api: {requestedAccessTokenVersion: 2},
       publicClient: {redirectUris: $redir}, web: {redirectUris: [], implicitGrantSettings: {enableAccessTokenIssuance: false, enableIdTokenIssuance: false}},
       requiredResourceAccess: $access}')
@@ -145,13 +165,13 @@ ensure_app() {
 }
 
 step "Rerun Mail - Work  ($(t 'Microsoft 365, any company' 'Microsoft 365, elk bedrijf'))"
-ensure_app "Rerun Mail - Work" AzureADMultipleOrgs
+ensure_app "Rerun Mail - Work" AzureADMultipleOrgs "$WORK_SCOPES"
 if [ "$MODE" = run ] && ! az ad sp show --id "${APP_ID[Rerun Mail - Work]}" >/dev/null 2>&1; then
   az ad sp create --id "${APP_ID[Rerun Mail - Work]}" -o none && ok "$(t 'added to our own directory too (our staff can sign in)' 'ook in onze eigen directory gezet (ons personeel kan inloggen)')"
 fi
 
 step "Rerun Mail - Personal  ($(t 'Outlook.com, Hotmail, Live' 'Outlook.com, Hotmail, Live'))"
-ensure_app "Rerun Mail - Personal" PersonalMicrosoftAccount
+ensure_app "Rerun Mail - Personal" PersonalMicrosoftAccount "$SCOPES"
 
 step "$(t 'For servers/<name>.conf of every Rerun server above' 'Voor servers/<naam>.conf van elke Rerun-server hierboven')"
 printf '\n  MS365_WORK_CLIENT_ID=%s\n  MS365_PERSONAL_CLIENT_ID=%s\n\n' "${APP_ID[Rerun Mail - Work]}" "${APP_ID[Rerun Mail - Personal]}"

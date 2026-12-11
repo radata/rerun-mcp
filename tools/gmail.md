@@ -18,7 +18,7 @@ There is **no send tool**: the coworker writes a draft, a person sends it from G
 ## What really limits it: the scopes of our Google client
 
 The tools above are what Google's server offers; what a call may do is decided by the OAuth scopes of the
-client in GMAIL-SETUP.md. That client asks for `gmail.readonly` and `gmail.compose` only. Labels, trash and
+client in [docs/gmail-setup.md](../docs/gmail-setup.md). That client asks for `gmail.readonly` and `gmail.compose` only. Labels, trash and
 spam need `gmail.modify`, and filters need `gmail.settings.basic`, so with those two scopes Google should
 refuse them even though they are listed (not yet tested). Keep it that way: a filter keeps running unseen
 after the conversation (archive, trash, mark read), the same reason Outlook rules are read-only here.

@@ -15,6 +15,8 @@ COPY tools-off.txt /etc/ms365-tools-off.txt
 COPY build-filter.mjs /tmp/build-filter.mjs
 RUN node /tmp/build-filter.mjs && rm /tmp/build-filter.mjs \
  && test -s /etc/ms365-tools.txt && ! grep -qE '(create|update|delete)-mail-rule' /etc/ms365-tools.txt
+# The guard in front of the Work server (guard.mjs): same image, started with node instead.
+COPY guard.mjs /etc/rerun-mcp-guard.mjs
 # Its own log files go to /tmp (tmpfs in compose): nothing written to disk, the
 # root filesystem stays read-only. Console output is what `docker logs` shows.
 ENV NODE_ENV=production MS365_MCP_USE_KEYTAR=0 MS365_MCP_LOG_DIR=/tmp/logs

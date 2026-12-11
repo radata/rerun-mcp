@@ -1,0 +1,14 @@
+# Only on a server with MCP_PUBLIC_DNS=yes (deploy.sh puts this file in COMPOSE_FILE).
+# The server fetches Rerun's client metadata (client_id is a URL on RERUN_APP_URL) and refuses a
+# LAN address. Its check asks a DNS server directly (dns.Resolver), so /etc/hosts (extra_hosts) does
+# not help where a LAN DNS rewrite hands out private addresses. With public DNS it sees what the
+# outside world sees and connects through the front door.
+# Not on a server whose host already resolves the public names: on a host that is itself the front door these resolvers
+# are not reachable from containers, and the server then cannot reach Rerun or Microsoft at all.
+services:
+  # The Work server itself (behind the guard): it is the one that runs the check. The guard only
+  # talks to it over the compose network and needs no outside names.
+  ms365-work-server:
+    dns: ["1.1.1.1", "9.9.9.9"]
+  ms365-personal:
+    dns: ["1.1.1.1", "9.9.9.9"]

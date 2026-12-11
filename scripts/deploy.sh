@@ -49,13 +49,19 @@ STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
   # a plain docker compose in the deployed folder renders without mcp-apps.sh.
   pat=$(sed -n 's/^MCP_HOST_PATTERN=//p' "$CONF")
   echo; echo "# ---- derived by deploy.sh"
+  echo "RERUN_MCP_VERSION=$(tr -d '[:space:]' < server/VERSION)"
   echo "MS365_WORK_PUBLIC_URL=https://${pat//\{app\}/ms365}"
-  echo "MS365_PERSONAL_PUBLIC_URL=https://${pat//\{app\}/outlook}"; } > "$STAGE/mcp.conf"
+  echo "MS365_PERSONAL_PUBLIC_URL=https://${pat//\{app\}/outlook}"
+  if grep -qE "^MCP_PUBLIC_DNS=['\"]?yes" "$CONF"; then
+    echo "COMPOSE_FILE=docker-compose.yml:docker-compose.public-dns.yml"; fi; } > "$STAGE/mcp.conf"
 # docker compose reads .env by itself: plain docker compose ps / logs / down work in that folder.
 ln -s mcp.conf "$STAGE/.env"
 # Everything in server/ goes, so a new file there cannot be forgotten here.
 cp -R server/. "$STAGE/"
-echo "== $SERVER: $WHERE  ~/$DIR"
+# The coworker test plan (generic; tests/tool-tests.sh fills in the TEST_* addresses of mcp.conf) and
+# the tool list tests/tool-log.sh --coverage counts against.
+cp docs/tool-tests.md tools/ms365.md "$STAGE/tests/"
+echo "== $SERVER: $WHERE  ~/$DIR  (rerun-mcp $(tr -d '[:space:]' < server/VERSION))"
 
 # The two loopback ports must be free, or already ours.
 for v in MS365_WORK_PORT MS365_PERSONAL_PORT; do

@@ -6,7 +6,7 @@ yours.** Two places decide it, and they must agree:
 
 | Lock | Where | What it does |
 |---|---|---|
-| **Permissions** (scopes) | Microsoft: `SCOPES` in `scripts/rerun-azure-apps.sh` (the app registration in your tenant). Google: the scopes of your OAuth client (`GMAIL-SETUP.md`) | What Microsoft or Google allows at all. A call outside them is refused by Microsoft or Google itself |
+| **Permissions** (scopes) | Microsoft: `SCOPES` in `scripts/rerun-azure-apps.sh` (the app registration in your tenant). Google: the scopes of your OAuth client ([docs/gmail-setup.md](docs/gmail-setup.md)) | What Microsoft or Google allows at all. A call outside them is refused by Microsoft or Google itself |
 | **Tools** | `server/tools-off.txt` (Microsoft only; Gmail is Google's server, we cannot filter it) | What the MCP server offers the coworker. Some permissions cannot be narrowed (one permission covers both harmless and risky calls), so for those this is the only lock |
 
 The Microsoft MCP server asks for its permissions at sign-in **from the tools that are enabled**: a tool
@@ -17,7 +17,7 @@ tool needs it. Generated lists of what is left: [tools/ms365.md](tools/ms365.md)
 
 Sign-in screen: **"Rerun Mail - Work"** (Microsoft 365, any organisation) or **"Rerun Mail - Personal"**
 (Outlook.com, Hotmail, Live). Both delegated: a coworker acts only as the user who signed in, on that
-user's own mailbox and calendar. Public clients (PKCE): no secret on any server.
+user's own mailbox and calendar, and (Work only) the shared mailboxes that user has in Exchange. Public clients (PKCE): no secret on any server.
 
 | Permission | What it allows the coworker | In our policy |
 |---|---|---|
@@ -30,6 +30,44 @@ user's own mailbox and calendar. Public clients (PKCE): no secret on any server.
 | `Calendars.ReadWrite` | Create, change, cancel, accept appointments. **Also** share the calendar with others | yes; calendar sharing off (tools) |
 | `MailboxSettings.Read` | Read time zone, working hours, out-of-office, mail rules | yes |
 | `MailboxSettings.ReadWrite` | **Create mail rules** (forward, redirect, delete every incoming mail), change out-of-office and other settings, create categories | **no**, and its tools are off |
+| `Mail.Read.Shared` | **Work only.** Read shared mailboxes the signed-in user has **Full Access** to in Exchange | yes |
+| `Mail.ReadWrite.Shared` | **Work only.** Drafts, move, flag in those mailboxes | yes |
+| `Mail.Send.Shared` | **Work only.** Send from those mailboxes, when the user has **Send As** or **Send on Behalf** in Exchange | yes |
+| `Calendars.Read.Shared` | **Work only.** `find-meeting-times`: free/busy of the attendees when planning a meeting | yes |
+| `Place.Read.All` | **Work only.** Rooms and room lists. Needs an admin's consent, so an ordinary user could not connect | **no**, its tools are off |
+
+### Shared mailboxes (Microsoft 365 only)
+
+Like Outlook's "Add account": in Rerun, add the Microsoft 365 app once per shared mailbox, enter the
+mailbox address in **Shared mailbox** (only the address: the field cannot be changed later, and the
+account's name is set separately with the pencil), then sign in with **your own** account. Rerun keeps no list of
+mailboxes and nothing is set per mailbox here: Exchange decides on every call, from the delegation of
+the account that signed in.
+
+| In Exchange (per shared mailbox, for that account) | The coworker can |
+|---|---|
+| nothing | nothing: Exchange answers **404 `ErrorFolderNotFound`** (it hides the mailbox; sometimes 403 `ErrorAccessDenied`) |
+| Full Access | read, search, drafts, move, flag; sending answers **403 `ErrorSendAsDenied`** (OWA: "You don't have permission to send messages from this mailbox"), also for up to an hour after Send As was added |
+| + Send As or Send on Behalf | also send; the mail lands in the **shared mailbox's own Sent Items** |
+
+- Being an admin gives no access: an admin needs Full Access on the mailbox like anyone else.
+  Automapping (`-AutoMapping $false`) only affects Outlook desktop, not this.
+- The Work container runs with `--org-mode`, which registers the shared-mailbox tools; the allow list
+  still decides which tools exist and therefore which permissions the sign-in asks for. Shared
+  calendars and the other organisation tools (users, presence, Teams) stay off.
+- **One connection = one mailbox, enforced by the guard** (`server/guard.mjs`, container `rerun-mcp-ms365-work`
+  in front of `rerun-mcp-ms365-work-server`). Rerun sends the account's mailbox field as `X-Rerun-Mailbox`
+  on every call. The model is not trusted with this: in the first test (2026-12-11) it read the user's own
+  inbox on a shared-mailbox connection, despite the skill, and reported it as the shared one.
+
+  | Connection | Tools it sees | Refused |
+  |---|---|---|
+  | shared mailbox filled in | only `*-shared-mailbox-*` and `get-current-user` | any other tool; a `userId` other than that mailbox (it is filled in); `from`/`sender` other than that mailbox |
+  | empty (own mailbox) | all except `*-shared-mailbox-*` | the shared tools; any `from`/`sender` (closes "send as another mailbox via Send As", which would otherwise leave as that mailbox and be stored only in the user's own Sent Items) |
+  | field not an email address | the shared tools and `get-current-user` (so the coworker can report the problem) | every call except `get-current-user`, with the reason: delete the account and add it again with only the address |
+
+  A refusal comes back to the coworker as a tool error with the reason; the guard logs it
+  (`docker logs rerun-mcp-ms365-work`, event `guard.refused`). Outlook.com has no guard (no shared mailboxes).
 
 ### Switched off, and why
 
@@ -39,7 +77,7 @@ user's own mailbox and calendar. Public clients (PKCE): no secret on any server.
 | Mailbox settings: change; new categories | Same permission as rules (`MailboxSettings.ReadWrite`), so they go with it | permission **and** tools |
 | Calendar sharing: create, change, remove | Gives someone else lasting access to the calendar, unseen | tools only (`Calendars.ReadWrite` also covers normal appointments) |
 | Permanent delete (past Deleted Items) | Cannot be undone by the user. Normal delete stays: it goes to Deleted Items | tools only (`Mail.ReadWrite`) |
-| Room settings (`update-place`) | Changes rooms for the whole organisation; only in the server's organisation mode, which we do not use | tools |
+| Rooms (`update-place`, and reading rooms: `list-rooms`, `get-room`, ...) | Changing rooms affects the whole organisation, and reading them needs `Place.Read.All` (admin consent). They exist only in organisation mode, which the Work container runs in for shared mailboxes | tools |
 
 Destructive calls that remain (delete to Deleted Items, delete a folder or appointment) are refused unless
 the call carries `confirm: true` (`MS365_MCP_REQUIRE_CONFIRM` in `docker-compose.yml`). That is a soft
@@ -61,7 +99,7 @@ lock: the model sets it itself after asking the user.
 
 ## Gmail
 
-Sign-in screen: your own Google OAuth client (`GMAIL-SETUP.md`), Google's own MCP server. **Tested with a
+Sign-in screen: your own Google OAuth client ([docs/gmail-setup.md](docs/gmail-setup.md)), Google's own MCP server. **Tested with a
 personal Google account only** (sign-in, creating a draft). Google Workspace accounts are not tested, and we do
 not use Gmail for our own mail: check it on your own account before you rely on it.
 

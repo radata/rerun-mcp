@@ -41,3 +41,12 @@ create-outlook-category
 # admin). The server only offers it when it runs for a whole organisation, which our set-up never
 # does (each coworker acts as one signed-in user). Off anyway, in case that mode is ever turned on.
 update-place
+
+# Rooms and room lists. Only registered in organisation mode (the Work container, for shared
+# mailboxes), and their permission, Place.Read.All, needs an admin's consent: with them on, an
+# ordinary user could not connect at all. Not asked for. Still possible: find-meeting-times.
+list-rooms
+get-room
+get-room-list
+list-room-list-rooms
+get-room-list-room

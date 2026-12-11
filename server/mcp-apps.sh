@@ -9,7 +9,7 @@
 #   1. checks mcp.conf (the Microsoft app IDs come from rerun-azure-apps.sh, once);
 #   2. builds and starts the MCP containers (Microsoft 365, Outlook.com), loopback only;
 #   3. shows the proxy block for their public names and checks they answer;
-#   4. puts the apps in Rerun's catalog and hides the Composio-only apps.
+#   4. puts the apps in Rerun's catalog and hides the apps that only connect through an intermediary.
 # Users then only click: Apps -> Microsoft 365 -> Sign in with Microsoft.
 #
 # Nothing secret on this server: the Microsoft apps are public clients (PKCE), and
@@ -52,7 +52,7 @@ export MS365_WORK_PUBLIC_URL="https://$(host_of ms365)"
 export MS365_PERSONAL_PUBLIC_URL="https://$(host_of outlook)"
 dc() { docker compose --env-file mcp.conf "$@"; }
 
-printf '%sRerun MCP apps%s  %s · %s · %s\n' "$B" "$R" "$SERVER_NAME" "$RERUN_APP_URL" "$MODE"
+printf '%sRerun MCP apps%s  v%s · %s · %s · %s\n' "$B" "$R" "$(tr -d '[:space:]' < VERSION 2>/dev/null || echo '?')" "$SERVER_NAME" "$RERUN_APP_URL" "$MODE"
 [ "$MODE" = plan ] && info "$(t 'plan: nothing is changed' 'plan: er wordt niets veranderd')"
 
 # ---- 1. config -------------------------------------------------------------------
@@ -93,7 +93,9 @@ block() { # $1 app short name, $2 port
   local h; h=$(host_of "$1")
   case "$PROXY_KIND" in
     caddy-dev) printf '\t@%s host %s\n\thandle @%s {\n\t\timport dev_proxy %s\n\t}\n' "$1" "$h" "$1" "$2" ;;
-    *)         printf 'https://%s {\n\t# + this server'"'"'s own tls import and listen ports, as its rerun.* sites\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t}\n}\n' "$h" "$2" ;;
+    # caddy-host: one *.apps site per server with a (rerun_apps) map (name -> port), which is also
+    # the list of names that get a certificate. A new app is one line in that map.
+    *)         printf '%s %s\n' "$h" "$2" ;;
   esac
 }
 for a in "${APPS[@]}"; do
@@ -101,7 +103,9 @@ for a in "${APPS[@]}"; do
   url="https://$(host_of "$short")/.well-known/oauth-protected-resource"
   if curl -fsS -m 8 "$url" >/dev/null 2>&1; then ok "$(host_of "$short") $(t 'answers' 'antwoordt')"
   else
-    todo "$(host_of "$short") $(t 'does not answer yet. Add to the proxy, then reload it:' 'antwoordt nog niet. Zet dit in de proxy en herlaad hem:')"
+    if [ "$PROXY_KIND" = caddy-dev ]; then hint=$(t 'does not answer yet. Add to the proxy, then reload it:' 'antwoordt nog niet. Zet dit in de proxy en herlaad hem:')
+    else hint=$(t "does not answer yet. Add this line to (rerun_apps) in the proxy's Caddyfile, then reload it:" "antwoordt nog niet. Zet deze regel in (rerun_apps) in de Caddyfile van de proxy en herlaad hem:"); fi
+    todo "$(host_of "$short") $hint"
     block "$short" "${!port_var}" | sed 's/^/      /'
   fi
 done
@@ -137,12 +141,12 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$RERUN_DB_CONTAINER" 2>/dev/null
   todo "$(t "Rerun's database ($RERUN_DB_CONTAINER) is not running: start Rerun, then run this again. The MCP containers are up; only the catalog waits." "Rerun's database ($RERUN_DB_CONTAINER) draait niet: start Rerun en draai dit opnieuw. De MCP-containers draaien; alleen de catalogus wacht.")"
   exit 1
 fi
-composio=$(psql_db -c "select count(*) from public.services s where s.enabled and s.manifest ? 'authMethods' and jsonb_array_length(s.manifest->'authMethods')>0 and not exists (select 1 from jsonb_array_elements(s.manifest->'authMethods') m where m->>'kind' <> 'composio')")
+composio=$(psql_db -c "select count(*) from public.services s where s.enabled and s.manifest ? 'authMethods' and jsonb_array_length(s.manifest->'authMethods')>0 and not exists (select 1 from jsonb_array_elements(s.manifest->'authMethods') m where m->>'kind' not in ('composio','managed','app'))")
 if [ "$MODE" = run ]; then
   psql_db -v app_url="${RERUN_APP_URL%/}" -v work_url="$work_url" -v personal_url="$personal_url" -v gmail="$gmail" < catalog.sql | sed 's/^/  /'
-  ok "$(t 'catalog updated; Composio-only apps hidden:' 'catalogus bijgewerkt; alleen-Composio-apps verborgen:') $composio"
+  ok "$(t 'catalog updated; apps hidden that only connect through an intermediary (Composio, Rerun hub):' 'catalogus bijgewerkt; apps verborgen die alleen via een tussenpartij verbinden (Composio, Rerun-hub):') $composio"
 else
-  [ "$composio" -gt 0 ] && todo "$(t 'would hide' 'zou verbergen') $composio $(t 'Composio-only apps' 'alleen-Composio-apps')" || ok "$(t 'no Composio-only apps visible' 'geen alleen-Composio-apps zichtbaar')"
+  [ "$composio" -gt 0 ] && todo "$(t 'would hide' 'zou verbergen') $composio $(t 'apps that only connect through an intermediary' 'apps die alleen via een tussenpartij verbinden')" || ok "$(t 'no intermediary-only apps visible' 'geen tussenpartij-apps zichtbaar')"
   apps="microsoft-365 outlook-com"; [ "$gmail" = on ] && apps="$apps gmail-personal"
   for s in $apps; do
     e=$(psql_db -c "select enabled from public.services where slug='$s'")

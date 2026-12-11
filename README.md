@@ -17,7 +17,7 @@ Working, still being tested. Use it on your own accounts first.
 - **Microsoft:** in use on our own Rerun install. `scripts/rerun-azure-apps.sh` has been run on three different
   Azure tenants. More tests are planned.
 - **Gmail:** tested with a personal Google account: sign-in and creating a draft work. **Google Workspace
-  accounts are not tested.** We do not use Gmail for our own mail. Set-up: [GMAIL-SETUP.md](GMAIL-SETUP.md).
+  accounts are not tested.** We do not use Gmail for our own mail. Set-up: [docs/gmail-setup.md](docs/gmail-setup.md).
 - **Not verified by Microsoft or Google.** For use within your own organisation that is not required (see
   [Your apps, your tenant](#your-apps-your-tenant)).
 
@@ -25,7 +25,7 @@ Working, still being tested. Use it on your own accounts first.
 
 This repo contains **no app registrations and no keys**. Whoever deploys it registers their own Microsoft apps in
 their own Azure tenant (`scripts/rerun-azure-apps.sh`), and their own Google OAuth client
-([GMAIL-SETUP.md](GMAIL-SETUP.md)). Your users sign in to *your* apps; nothing goes through ours.
+([docs/gmail-setup.md](docs/gmail-setup.md)). Your users sign in to *your* apps; nothing goes through ours.
 
 The script creates two apps:
 
@@ -99,17 +99,77 @@ The real settings live outside this repo, in a config folder: `../rerun-mcp-conf
    server shares.
 2. Register the two Microsoft apps in your tenant: `scripts/rerun-azure-apps.sh` in Azure Cloud Shell (`plan`,
    then `run`). It prints the two app IDs for each `servers/<name>.conf`.
-3. Gmail (optional): see [GMAIL-SETUP.md](GMAIL-SETUP.md).
+3. Gmail (optional): see [docs/gmail-setup.md](docs/gmail-setup.md).
 
 ## Per server
 
 1. `cp servers/example.conf ../rerun-mcp-conf/servers/<name>.conf` and fill it in (ssh, Rerun URL, MCP names,
    ports).
 2. DNS for the MCP names, and the proxy: `bash scripts/deploy.sh <name> plan` prints what is still open,
-   including the proxy block.
+   including the line for the proxy. Once per server: DNS `*.apps.rerun.<domain>` and one Caddy site for it
+   (see [Proxy](#proxy-one-site-for-every-app)); after that a new app is one line in its map.
+   A server on a LAN whose DNS rewrite hands out private addresses sets `MCP_PUBLIC_DNS=yes`.
 3. `bash scripts/deploy.sh <name> run`: builds and starts the containers and puts the apps in Rerun's catalog.
 4. A new server's Rerun URL needs its return address at Microsoft: run `scripts/rerun-azure-apps.sh run` again.
    It takes every `RERUN_APP_URL` from the config folder's `servers/*.conf`, or `RERUN_URLS` / `mail-apps.env`.
+
+## Proxy: one site for every app
+
+One Caddy site covers `*.apps.rerun.<domain>`. The map `(rerun_apps)` sends each name to its container's
+loopback port, and doubles as the allow list: only apps we actually use answer, any other name gets a 404.
+The `@authorize` rewrite adds `prompt=select_account` to the sign-in request (Rerun sends no `prompt`), so
+Microsoft always shows its account picker instead of silently using whichever Microsoft account the browser
+is signed in with. Someone connecting must choose the account on purpose.
+
+```caddy
+(rerun_apps) {
+	map {args[0]} {rerun_app_port} {
+		ms365.apps.rerun.example.com   57020
+		outlook.apps.rerun.example.com 57021
+		default                        ""
+	}
+}
+
+# No encode: MCP answers stream (SSE).
+*.apps.rerun.example.com {
+	tls {
+		on_demand          # or: a DNS-01 issuer, for a real wildcard certificate
+	}
+	import rerun_apps {host}
+	@known not vars {rerun_app_port} ""
+	handle @known {
+		# Microsoft always shows its account picker: never sign in the browser's current
+		# account silently. A prompt the client sends itself is kept.
+		@authorize {
+			path /authorize
+			not query prompt=*
+		}
+		rewrite @authorize ?{query}&prompt=select_account
+		reverse_proxy 127.0.0.1:{rerun_app_port} {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+```
+
+Certificates: with a DNS module (DNS-01) Caddy gets one wildcard certificate. Without one, `on_demand` gets a
+certificate per name on first use, and the global `on_demand_tls { ask ... }` must only approve names from the
+map, or anyone can make Caddy request certificates for random names:
+
+```caddy
+http://127.0.0.1:57099 {
+	import rerun_apps {query.domain}
+	@known not vars {rerun_app_port} ""
+	respond @known 200
+	respond 404
+}
+```
+
+Caddy has only one global `ask`. Where it is already in use, let this site answer for the map's names and pass
+every other name on to the existing endpoint (`rewrite * /<its path>?{query}` + `reverse_proxy`).
 
 ## License
 

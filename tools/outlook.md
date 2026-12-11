@@ -135,3 +135,11 @@ Changing a meeting room's settings for the whole organisation (Place.ReadWrite.A
 
 - `update-place`
 
+Rooms and room lists. Only registered in organisation mode (the Work container, for shared mailboxes), and their permission, Place.Read.All, needs an admin's consent: with them on, an ordinary user could not connect at all. Not asked for. Still possible: find-meeting-times.
+
+- `list-rooms`
+- `get-room`
+- `get-room-list`
+- `list-room-list-rooms`
+- `get-room-list-room`
+

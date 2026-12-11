@@ -20,11 +20,11 @@ mkdir -p tools
 
 for app in ms365 outlook; do
   case $app in
-    ms365)   title="Microsoft 365 (work and school accounts)"; prefix=microsoft365_ ;;
-    outlook) title="Outlook.com (personal Microsoft accounts)"; prefix=outlookcom_ ;;
+    ms365)   title="Microsoft 365 (work and school accounts)"; prefix=microsoft365_; org=1 ;;  # as its container: --org-mode
+    outlook) title="Outlook.com (personal Microsoft accounts)"; prefix=outlookcom_; org= ;;
   esac
   docker run --rm -i -e MS365_MCP_CLIENT_ID=00000000-0000-0000-0000-000000000000 -e MS365_MCP_REQUIRE_CONFIRM=true \
-    -e TITLE="$title" -e PREFIX="$prefix" -e IMAGE="$IMAGE" --entrypoint node "$IMAGE" - > "tools/$app.md" <<'JS'
+    -e TITLE="$title" -e PREFIX="$prefix" -e ORG="$org" -e IMAGE="$IMAGE" --entrypoint node "$IMAGE" - > "tools/$app.md" <<'JS'
 const { spawn } = require('child_process')
 const fs = require('fs')
 const pkg = '/usr/local/lib/node_modules/@softeria/ms-365-mcp-server'
@@ -34,6 +34,7 @@ const method = Object.fromEntries(endpoints.map(e => [e.toolName, e.method]))
 const version = JSON.parse(fs.readFileSync(`${pkg}/package.json`, 'utf8')).version
 
 const groups = [
+  ['Shared mailboxes (Full Access / Send As in Exchange decide which)', n => /shared-mailbox/.test(n)],
   ['Account and calendar sharing', n => n === 'get-current-user' || /calendar-permission/.test(n)],
   ['Calendars and events', n => /calendar/.test(n)],
   ['Mail folders and settings', n => /mail-folder|mail-child-folder|mailbox|focused|mail-tips|mail-rule/.test(n)],
@@ -48,7 +49,7 @@ const changes = n => {
 const oneLine = s => (s ?? '').split('\n')[0].replace(/💡.*$/, '').replace(/\s+/g, ' ').trim()
 const short = s => { const t = oneLine(s); const i = t.search(/\.\s/); return (i > 0 ? t.slice(0, i + 1) : t).slice(0, 160).replace(/\|/g, '\\|') }
 
-const p = spawn('ms-365-mcp-server', ['--enabled-tools-file', '/etc/ms365-tools.txt'], { stdio: ['pipe', 'pipe', 'ignore'] })
+const p = spawn('ms-365-mcp-server', ['--enabled-tools-file', '/etc/ms365-tools.txt', ...(process.env.ORG ? ['--org-mode'] : [])], { stdio: ['pipe', 'pipe', 'ignore'] })
 const send = o => p.stdin.write(JSON.stringify(o) + '\n')
 let buf = ''
 p.stdout.on('data', d => {
