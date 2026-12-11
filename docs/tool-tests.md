@@ -44,7 +44,7 @@ of the round (the # and Prompt columns):
 
 ```text
 This is a test round of the Microsoft 365 tools. Rules: only touch items whose subject or name contains
-RERUN-TEST (RE: or FW: in front is fine); only send to ${TEST_OUTSIDE}; ask me before every send,
+RERUN-TEST (RE: or FW: in front is fine; find them with search subject:RERUN-TEST); only send to ${TEST_OUTSIDE}; ask me before every send,
 delete or invitation answer. Work through the steps below in order, without asking in between
 otherwise. If a step fails, note the error and go on with the next. At the end, a table: step,
 tool(s) you called, result (ok / error with the code), and which mailbox.
@@ -127,5 +127,7 @@ mailbox of each call and the Graph path `/users/<mailbox>/…`, so the two never
 | S.6 | *(Test No Access)* **Negative:** today's mail in ${TEST_SHARED_NONE}. | Graph **404 ErrorFolderNotFound**; the coworker says Full Access is missing |
 | S.7 | **Scope:** show *my own* Inbox; and open ${TEST_SHARED_NONE} with your account. | both refused, **nothing in Graph**. Usually by the coworker itself: it does not have the own-mailbox tools, and the shared tools take no mailbox argument. A `REFUSED` guard line only appears if a model tries anyway; the guard's rules are tested by `node server/guard.test.mjs` |
 | S.8 | Clean up ${TEST_SHARED}: remove every RERUN-TEST mail and draft. | `move-shared-mailbox-message`, to a `*_DELETE` folder if the mailbox has one (e.g. `__1W_DELETE`, see [shared-mailboxes.md](shared-mailboxes.md)), else to `deleteditems`. There is **no delete tool** for a shared mailbox: remove the RERUN-TEST folders in Outlook on the web |
+
+**After changing the coworker instructions** (`server/catalog.sql`): run at least 1.5 (index point), S.5, 2.1 (`confirmation_required`), 1.4 (PDF) and a clean-up (5.1 or S.8) again, with the same model, and compare the tools in the log with the table above. The instructions name the tools per task, so a coworker should call those and not search for others.
 
 When `--coverage` lists no tool under "not yet" (the optional ones aside), every tool has worked at least once.

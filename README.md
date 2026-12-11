@@ -113,6 +113,22 @@ The real settings live outside this repo, in a config folder: `../rerun-mcp-conf
 4. A new server's Rerun URL needs its return address at Microsoft: run `scripts/rerun-azure-apps.sh run` again.
    It takes every `RERUN_APP_URL` from the config folder's `servers/*.conf`, or `RERUN_URLS` / `mail-apps.env`.
 
+## Updating
+
+`bash scripts/deploy.sh all run` (or one server). Every server in the config folder except those with
+`DEPLOY_ALL=no`; `server/VERSION` shows what each one runs.
+
+**Changed coworker instructions reach existing accounts only by hand.** Rerun compiles an app's skill into
+each account when it connects and keeps that copy. When the skills in `server/catalog.sql` changed, the
+deploy says so; then, per existing account:
+
+- **Microsoft 365:** Vault → the account → pencil → save a name (change it if the form will not save the same one). Rerun compiles
+  the skill again, because it names the account.
+- **Outlook.com, Gmail:** connect the account again (their skills do not name the account, so a rename
+  changes nothing).
+
+Check with a coworker: "read your Microsoft 365 skill: is there a section Practical (tested)?"
+
 ## Proxy: one site for every app
 
 One Caddy site covers `*.apps.rerun.<domain>`. The map `(rerun_apps)` sends each name to its container's

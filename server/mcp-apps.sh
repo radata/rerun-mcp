@@ -143,7 +143,15 @@ if [ "$(docker inspect -f '{{.State.Running}}' "$RERUN_DB_CONTAINER" 2>/dev/null
 fi
 composio=$(psql_db -c "select count(*) from public.services s where s.enabled and s.manifest ? 'authMethods' and jsonb_array_length(s.manifest->'authMethods')>0 and not exists (select 1 from jsonb_array_elements(s.manifest->'authMethods') m where m->>'kind' not in ('composio','managed','app'))")
 if [ "$MODE" = run ]; then
+  # Rerun compiles an app's skill into each account when it connects and keeps that copy: a changed
+  # skill here reaches new accounts only. Existing ones get it when renamed (pencil; Microsoft 365, whose
+  # skill names the account) or connected again (Outlook.com, Gmail). Say so when the skills changed.
+  skills_sum="select md5(string_agg(slug || coalesce(manifest->>'skills',''), '|' order by slug)) from public.services where slug in ('microsoft-365','outlook-com','gmail-personal')"
+  skills_before=$(psql_db -At -c "$skills_sum" 2>/dev/null || true)
   psql_db -v app_url="${RERUN_APP_URL%/}" -v work_url="$work_url" -v personal_url="$personal_url" -v gmail="$gmail" < catalog.sql | sed 's/^/  /'
+  if [ "$(psql_db -At -c "$skills_sum" 2>/dev/null || true)" != "$skills_before" ]; then
+    todo "$(t 'the coworker instructions (skills) changed: existing accounts keep the old text until renamed (Microsoft 365: Vault -> the account -> pencil, save) or connected again (Outlook.com, Gmail)' 'de instructies voor coworkers (skills) zijn gewijzigd: bestaande accounts houden de oude tekst tot ze hernoemd worden (Microsoft 365: Vault -> het account -> potlood, opslaan) of opnieuw verbonden (Outlook.com, Gmail)')"
+  fi
   ok "$(t 'catalog updated; apps hidden that only connect through an intermediary (Composio, Rerun hub):' 'catalogus bijgewerkt; apps verborgen die alleen via een tussenpartij verbinden (Composio, Rerun-hub):') $composio"
 else
   [ "$composio" -gt 0 ] && todo "$(t 'would hide' 'zou verbergen') $composio $(t 'apps that only connect through an intermediary' 'apps die alleen via een tussenpartij verbinden')" || ok "$(t 'no intermediary-only apps visible' 'geen tussenpartij-apps zichtbaar')"
