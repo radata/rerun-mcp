@@ -26,8 +26,7 @@ that should open it needs **Full Access** on that mailbox, including the admin's
 2. **Read and manage (Full Access)** → **Edit** → add the account you will sign in to Rerun with.
 3. Only if the coworker should **send** from it: **Send as** → add the same account.
 
-   <!-- screenshot: Delegation tab, Send as (0) / Read and manage (Full Access) (1), names blurred -->
-   ![Delegation of a shared mailbox](img/shared-mailbox-delegation.png)
+   <!-- screenshot: Delegation tab, Send as (0) / Read and manage (Full Access) (1), names blurred. Add it as docs/img/shared-mailbox-delegation.png, then replace this comment with: ![Delegation of a shared mailbox](img/shared-mailbox-delegation.png) -->
 
 4. **Wait 5–60 minutes.** Exchange takes that long to apply it.
 5. **Check it** in a browser, signed in as that account: `https://outlook.cloud.microsoft/mail/<shared address>/`
@@ -37,7 +36,7 @@ that should open it needs **Full Access** on that mailbox, including the admin's
      permission to send messages from this mailbox", Send As is not active yet or was not given. Rerun shows the
      same as 403 `ErrorSendAsDenied`.
 
-   <!-- screenshot: OWA AccessDeniedException page for a mailbox without access -->
+   <!-- screenshot: OWA AccessDeniedException page for a mailbox without access. Add it as docs/img/owa-access-denied.png, then replace this comment with: ![OWA AccessDeniedException page for a mailbox without access](img/owa-access-denied.png) -->
 
 **PowerShell instead, without the mailbox appearing in Outlook desktop** (automapping off; this
 changes nothing for Rerun). In Azure Cloud Shell (PowerShell) the Exchange module is already there; connect first:
@@ -90,8 +89,7 @@ In short: **type the shared mailbox address, then sign in with your own account.
    - Its primary address, not an alias and not an address that only reaches it through a mail rule.
    - Empty = your **own** mailbox.
 
-   <!-- screenshot: the form with "Shared mailbox (optional)" filled in and Connect -->
-   ![The Shared mailbox field](img/rerun-shared-mailbox-field.png)
+   <!-- screenshot: the form with "Shared mailbox (optional)" filled in and Connect. Add it as docs/img/rerun-shared-mailbox-field.png, then replace this comment with: ![The Shared mailbox field](img/rerun-shared-mailbox-field.png) -->
 
    > **This field cannot be changed later.** A typo, or another mailbox: delete the account and
    > add it again. Renaming the account (the pencil) does not change it.
@@ -100,13 +98,12 @@ In short: **type the shared mailbox address, then sign in with your own account.
    Access in part A. Use **Use another account** if the right one is not listed. Never sign in as the
    shared mailbox itself.
 
-   <!-- screenshot: Microsoft "Pick an account" -->
-   ![Pick your own account](img/microsoft-pick-account.png)
+   <!-- screenshot: Microsoft "Pick an account". Add it as docs/img/microsoft-pick-account.png, then replace this comment with: ![Pick your own account](img/microsoft-pick-account.png) -->
 
 4. **Permissions requested:** accept. Leave **Consent on behalf of your organization** unticked,
    unless you are the admin and mean to approve it for everyone.
 
-   <!-- screenshot: Permissions requested, with "Read mail you can access" etc. -->
+   <!-- screenshot: Permissions requested, with "Read mail you can access" etc. Add it as docs/img/microsoft-permissions.png, then replace this comment with: ![Permissions requested](img/microsoft-permissions.png) -->
 
 5. **Name the account** with the pencil next to it, for example `info` or `info (company)`. Only you
    and the coworker see the name; the coworker uses it to choose between accounts.
@@ -115,8 +112,7 @@ In short: **type the shared mailbox address, then sign in with your own account.
 7. **Check:** the account shows **Operational · 24 tools**. That is the shared-mailbox set.
    **74 tools** means the field was empty (your own mailbox).
 
-   <!-- screenshot: account detail, Operational · 24 tools -->
-   ![A shared-mailbox account](img/rerun-account-operational.png)
+   <!-- screenshot: account detail, Operational · 24 tools. Add it as docs/img/rerun-account-operational.png, then replace this comment with: ![A shared-mailbox account](img/rerun-account-operational.png) -->
 
 ---
 
@@ -193,4 +189,4 @@ Check the first line for the current version (`v2026-12-11.1` or later), and und
 (or "unchanged" when done before). Existing return addresses are kept. A notice that the subscription "is not registered
 to Microsoft.CloudShell Namespace" is harmless for this script (the session is temporary; nothing has to be kept). Details: [PERMISSIONS.md](../PERMISSIONS.md).
 
-<!-- screenshot: Cloud Shell output, tenant and IDs blurred -->
+<!-- screenshot: Cloud Shell output, tenant and IDs blurred. Add it as docs/img/cloud-shell-azure-apps.png, then replace this comment with: ![Cloud Shell output](img/cloud-shell-azure-apps.png) -->
