@@ -6,6 +6,8 @@
 #   bash rerun-azure-apps.sh run         # does it
 #   bash rerun-azure-apps.sh plan nl     # same, in Dutch (en is the default)
 #   bash rerun-azure-apps.sh version     # which version this copy is (also on the first line of plan/run)
+#   bash rerun-azure-apps.sh test-mailboxes plan|run <tester@yourcompany.com>
+#                                        # the three test mailboxes of docs/tool-tests.md (see below)
 #
 # The Rerun sites (each gets its return address), first found wins:
 #   1. as arguments:  bash rerun-azure-apps.sh plan https://rerun.example.com https://rerun.example.nl
@@ -29,15 +31,25 @@
 # nothing acts on behalf of the company, so there is nothing to protect on a server.
 # Remove access: a user removes the app in their Microsoft account; a company admin
 # removes it under Enterprise applications; we can disable either app here.
+#
+# test-mailboxes: the shared mailboxes the coworker tests use, for one tester (the work account
+# that signs in to Rerun). Exchange Online, through pwsh (Cloud Shell has both). Each is only
+# created when missing; the rights of an existing TEST_SHARED and TEST_SHARED_NONE are reported,
+# never changed, so the test coworkers and their settings stay as they are.
+#   TEST_SHARED       ___test@<domain>    Full Access + Send As: the shared-mailbox rounds
+#   TEST_SHARED_NONE  ___test2@<domain>   no rights at all: the 404 and guard tests
+#   TEST_FRESH        ___test3@<domain>   Full Access + Send As, for the connection flow: add it as a
+#                                         NEW account in Rerun, test, remove it again (after a version bump)
+# Other addresses: TEST_SHARED=... TEST_SHARED_NONE=... TEST_FRESH=... bash rerun-azure-apps.sh test-mailboxes ...
 set -Eeuo pipefail
 
 # Raise on every change, so a copy uploaded to Cloud Shell (which keeps nothing between sessions)
 # shows on its first line whether it is the current one.
-VERSION="2026-12-11.1"   # shared mailboxes (Work: Mail.*.Shared, Calendars.Read.Shared)
+VERSION="2026-12-18.1"   # test-mailboxes: TEST_SHARED, TEST_SHARED_NONE, TEST_FRESH (connection flow)
 
 # Arguments in any order: plan|run, en|nl, and the sites (https://...), which win over RERUN_URLS.
-MODE=plan; UI_LANG=en; ARG_URLS=""
-for a in "$@"; do case $a in version|--version) echo "rerun-azure-apps.sh $VERSION"; exit 0 ;; plan|run) MODE=$a ;; en|nl) UI_LANG=$a ;; http*) ARG_URLS="$ARG_URLS $a" ;; *) MODE=$a ;; esac; done
+MODE=plan; UI_LANG=en; ARG_URLS=""; TASK=apps; TESTER=""
+for a in "$@"; do case $a in version|--version) echo "rerun-azure-apps.sh $VERSION"; exit 0 ;; plan|run) MODE=$a ;; en|nl) UI_LANG=$a ;; http*) ARG_URLS="$ARG_URLS $a" ;; test-mailboxes) TASK=$a ;; *@*) TESTER=$a ;; *) MODE=$a ;; esac; done
 [ -z "$ARG_URLS" ] || RERUN_URLS=$ARG_URLS
 # ---- the Rerun sites: see the top of this file ----------------------------------------------
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -49,7 +61,8 @@ for f in "$CFG/mail-apps.env" "$HERE/mail-apps.env"; do
 done
 if [ -z "${RERUN_URLS:-}" ]; then
   # || true: no config folder (Cloud Shell) must not end the script silently (set -e, pipefail).
-  RERUN_URLS=$(cat "$CFG"/servers/*.conf 2>/dev/null | sed -n 's/^RERUN_APP_URL=//p' | grep -v '<' | sort -u | tr '\n' ' ' || true)
+  # Quotes around the value (RERUN_APP_URL='https://...') are shell syntax, not part of the address.
+  RERUN_URLS=$(cat "$CFG"/servers/*.conf 2>/dev/null | sed -n 's/^RERUN_APP_URL=//p' | tr -d "\"'" | grep -v '<' | sort -u | tr '\n' ' ' || true)
 fi
 GRAPH_APP=00000003-0000-0000-c000-000000000000   # Microsoft Graph, the same id in every tenant
 # ---- the Microsoft Graph permissions both apps ask for (delegated: only the signed-in user) ----
@@ -93,6 +106,77 @@ todo() { printf '  %s○%s %s\n' "$YEL" "$R" "$*"; }
 info() { printf '  %s%s%s\n' "$D" "$*" "$R"; }
 die()  { printf '\n  %s%s✗ %s%s %s\n\n' "$B" "$RED" "$(t 'Stopped:' 'Gestopt:')" "$R" "$*" >&2; exit 1; }
 case "$MODE" in plan|run) ;; *) die "$(t 'use: bash rerun-azure-apps.sh plan|run [en|nl]' 'gebruik: bash rerun-azure-apps.sh plan|run [en|nl]')";; esac
+
+# ---- test-mailboxes: see the top of this file --------------------------------------------------
+if [ "$TASK" = test-mailboxes ]; then
+  [[ $TESTER =~ ^[^@[:space:]]+@[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "$(t 'name the tester: bash rerun-azure-apps.sh test-mailboxes plan|run <tester@yourcompany.com>' 'noem de tester: bash rerun-azure-apps.sh test-mailboxes plan|run <tester@jouwbedrijf.nl>')"
+  command -v pwsh >/dev/null || die "$(t 'pwsh not found: run this in Azure Cloud Shell, which has PowerShell and Exchange Online' 'pwsh niet gevonden: draai dit in Azure Cloud Shell, dat PowerShell en Exchange Online heeft')"
+  DOMAIN=${TESTER#*@}
+  export TB_MODE=$MODE TB_LANG=$UI_LANG TB_TESTER=$TESTER \
+    TB_SHARED=${TEST_SHARED:-___test@$DOMAIN} TB_NONE=${TEST_SHARED_NONE:-___test2@$DOMAIN} TB_FRESH=${TEST_FRESH:-___test3@$DOMAIN}
+  printf '%sRerun test mailboxes%s  v%s · %s %s · %s\n' "$B" "$R" "$VERSION" "$(t 'tester' 'tester')" "$TESTER" "$MODE"
+  [ "$MODE" = plan ] && info "$(t 'plan: nothing is changed' 'plan: er wordt niets veranderd')"
+  STEPS=4
+  PS1_FILE=$(mktemp --suffix=.ps1); trap 'rm -f "$PS1_FILE"' EXIT
+  # Every line it prints starts with OK|, TODO|, INFO|, STEP| or DIE|: this script draws them.
+  cat > "$PS1_FILE" <<'PS1'
+$ErrorActionPreference = 'Stop'
+function T($en, $nl) { if ($env:TB_LANG -eq 'nl') { $nl } else { $en } }
+$run = $env:TB_MODE -eq 'run'; $tester = $env:TB_TESTER
+try {
+  if (-not (Get-Command Get-Mailbox -ErrorAction SilentlyContinue)) { Connect-ExchangeOnline -ShowBanner:$false | Out-Null }
+  if (-not (Get-Mailbox -Identity $tester -ErrorAction SilentlyContinue)) { "DIE|$(T "no mailbox for the tester $tester in this tenant" "geen mailbox voor de tester $tester in deze tenant")"; exit 1 }
+} catch { "DIE|Exchange Online: $($_.Exception.Message)"; exit 1 }
+# $kind: 'access' (Full Access + Send As) or 'none'. $fix: may an existing mailbox's rights be changed.
+function Ensure($var, $address, $display, $kind, $fix) {
+  "STEP|$var  $address"
+  $mb = Get-Mailbox -Identity $address -ErrorAction SilentlyContinue
+  $new = -not $mb
+  if ($new) {
+    if (-not $run) { "TODO|$(T 'would create the shared mailbox' 'zou de gedeelde mailbox aanmaken') ""$display""" }
+    else {
+      $alias = ($address -split '@')[0]
+      New-Mailbox -Shared -Name $display -DisplayName $display -Alias $alias -PrimarySmtpAddress $address | Out-Null
+      "OK|$(T 'shared mailbox created' 'gedeelde mailbox aangemaakt') ""$display"""
+    }
+  } elseif ($mb.RecipientTypeDetails -ne 'SharedMailbox') { "DIE|$address $(T 'exists but is not a shared mailbox' 'bestaat maar is geen gedeelde mailbox') ($($mb.RecipientTypeDetails))"; exit 1 }
+  $fa = $false; $sa = $false
+  if (-not $new -or $run) {
+    $fa = [bool](Get-MailboxPermission -Identity $address -User $tester -ErrorAction SilentlyContinue | Where-Object { $_.AccessRights -contains 'FullAccess' -and -not $_.IsInherited })
+    $sa = [bool](Get-RecipientPermission -Identity $address -Trustee $tester -ErrorAction SilentlyContinue | Where-Object { $_.AccessRights -contains 'SendAs' })
+  }
+  $want = $kind -eq 'access'
+  foreach ($r in @(@{ n = 'Full Access'; has = $fa }, @{ n = 'Send As'; has = $sa })) {
+    if ($r.has -eq $want) { "OK|${tester}: $($r.n) $(if ($want) { T 'yes, as it should' 'ja, zoals het hoort' } else { T 'no, as it should' 'nee, zoals het hoort' })"; continue }
+    if (-not ($new -or $fix)) { "TODO|${tester}: $($r.n) $(if ($r.has) { T 'yes, expected no' 'ja, verwacht nee' } else { T 'no, expected yes' 'nee, verwacht ja' }). $(T 'Not changed: the test coworkers keep their set-up; change it by hand if you mean to' 'Niet veranderd: de testcollega''s houden hun opzet; verander het met de hand als dat de bedoeling is')"; continue }
+    if (-not $want) { "TODO|${tester}: $($r.n) $(T 'should be removed by hand' 'moet met de hand weg')"; continue }
+    if (-not $run) { "TODO|${tester}: $(T 'would give' 'zou geven') $($r.n)"; continue }
+    if ($r.n -eq 'Full Access') { Add-MailboxPermission -Identity $address -User $tester -AccessRights FullAccess -AutoMapping $false | Out-Null }
+    else { Add-RecipientPermission -Identity $address -Trustee $tester -AccessRights SendAs -Confirm:$false | Out-Null }
+    "OK|${tester}: $($r.n) $(T 'given (active in 5-60 min)' 'gegeven (actief na 5-60 min)')"
+  }
+}
+Ensure 'TEST_SHARED'      $env:TB_SHARED 'RERUN-TEST shared'     'access' $false
+Ensure 'TEST_SHARED_NONE' $env:TB_NONE   'RERUN-TEST no access'  'none'   $false
+Ensure 'TEST_FRESH'       $env:TB_FRESH  'RERUN-TEST connection' 'access' $true
+'END|'
+PS1
+  # Read in THIS shell (not a pipe's subshell), so the step count carries on; line by line, so the
+  # Exchange sign-in code shows while pwsh waits. No END| line = pwsh stopped early: stop too.
+  done_ok=0
+  while IFS= read -r line; do
+    case $line in
+      STEP\|*) step "${line#STEP|}" ;; OK\|*) ok "${line#OK|}" ;; TODO\|*) todo "${line#TODO|}" ;;
+      DIE\|*) die "${line#DIE|}" ;; INFO\|*) info "${line#INFO|}" ;; END\|*) done_ok=1 ;; *) info "$line" ;;
+    esac
+  done < <(pwsh -NoProfile -NonInteractive -File "$PS1_FILE" 2>&1)
+  [ $done_ok = 1 ] || die "$(t 'pwsh stopped before the end (see above)' 'pwsh stopte voor het einde (zie hierboven)')"
+  step "$(t 'For servers/<name>.conf (coworker tests, docs/tool-tests.md)' 'Voor servers/<naam>.conf (testen met collega'"'"'s, docs/tool-tests.md)')"
+  printf '\n  TEST_SHARED=%s\n  TEST_SHARED_NONE=%s\n  TEST_FRESH=%s\n\n' "$TB_SHARED" "$TB_NONE" "$TB_FRESH"
+  info "$(t 'TEST_FRESH: add it in Rerun as a NEW Microsoft 365 account (Shared mailbox field), test, then remove that account, so the next run starts fresh' 'TEST_FRESH: voeg hem in Rerun toe als NIEUW Microsoft 365-account (veld Gedeelde mailbox), test, verwijder dat account daarna, zodat de volgende keer weer vers begint')"
+  [ "$MODE" = plan ] && info "$(t 'Then: bash rerun-azure-apps.sh test-mailboxes run' 'Daarna: bash rerun-azure-apps.sh test-mailboxes run') $TESTER"
+  exit 0
+fi
 # Every return address is registered at Microsoft as written: no placeholder, https only.
 [ -n "${RERUN_URLS// /}" ] || die "$(t 'no Rerun sites: set RERUN_URLS, or mail-apps.env, or servers/*.conf (see the top of this file)' 'geen Rerun-sites: zet RERUN_URLS, of mail-apps.env, of servers/*.conf (zie bovenaan dit bestand)')"
 for u in $RERUN_URLS; do

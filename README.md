@@ -101,6 +101,10 @@ The real settings live outside this repo, in a config folder: `../rerun-mcp-conf
 2. Register the two Microsoft apps in your tenant: `scripts/rerun-azure-apps.sh` in Azure Cloud Shell (`plan`,
    then `run`). It prints the two app IDs for each `servers/<name>.conf`.
 3. Gmail (optional): see [docs/gmail-setup.md](docs/gmail-setup.md).
+4. Test mailboxes (optional, for [docs/tool-tests.md](docs/tool-tests.md)):
+   `scripts/rerun-azure-apps.sh test-mailboxes plan|run <tester@yourcompany.com>` in Azure Cloud Shell. Three
+   shared mailboxes: one the tester has Full Access and Send As on, one without rights, and one only for testing a
+   fresh connection after a version bump. Only what is missing is created; existing rights are reported, not changed.
 
 ## Per server
 
