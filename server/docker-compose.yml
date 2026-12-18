@@ -6,8 +6,10 @@
 #   ms365-personal   Outlook.com and other personal Microsoft accounts, authority /consumers
 #
 # Both: mail and calendar only (no Teams/SharePoint/files), read and send. Mail rules are
-# read only (Dockerfile.ms365). MS365_MCP_REQUIRE_CONFIRM: deletes and other destructive
-# calls are refused unless the call carries confirm: true (a soft gate: the model sets it).
+# read only (Dockerfile.ms365). --no-delete (since 0.207.0): no tool that sends an HTTP DELETE
+# (nor $batch), so a coworker moves mail to a folder and a person deletes it; cancel and decline
+# stay. MS365_MCP_REQUIRE_CONFIRM: other destructive calls are refused unless the call carries
+# confirm: true (a soft gate: the model sets it).
 # Loopback only; the proxy publishes them. A redirect_uri other than this server's
 # Rerun callback is refused (MS365_MCP_ALLOWED_REDIRECT_URIS).
 name: rerun-mcp
@@ -55,7 +57,7 @@ services:
     container_name: rerun-mcp-ms365-work-server
     # --org-mode: registers the shared-mailbox tools of the allow list (/users/{mailbox}/...). The
     # sign-in still asks only for the permissions of the tools in that list.
-    command: ["--http", "0.0.0.0:3000", "--public-url", "${MS365_WORK_PUBLIC_URL:?made by mcp-apps.sh}", "--enabled-tools-file", "/etc/ms365-tools.txt", "--org-mode"]
+    command: ["--http", "0.0.0.0:3000", "--public-url", "${MS365_WORK_PUBLIC_URL:?made by mcp-apps.sh}", "--enabled-tools-file", "/etc/ms365-tools.txt", "--org-mode", "--no-delete"]
     environment:
       MS365_MCP_CLIENT_ID: ${MS365_WORK_CLIENT_ID:?set in mcp.conf}
       MS365_MCP_TENANT_ID: organizations
@@ -66,7 +68,7 @@ services:
   ms365-personal:
     <<: *ms365
     container_name: rerun-mcp-ms365-personal
-    command: ["--http", "0.0.0.0:3000", "--public-url", "${MS365_PERSONAL_PUBLIC_URL:?made by mcp-apps.sh}", "--enabled-tools-file", "/etc/ms365-tools.txt"]
+    command: ["--http", "0.0.0.0:3000", "--public-url", "${MS365_PERSONAL_PUBLIC_URL:?made by mcp-apps.sh}", "--enabled-tools-file", "/etc/ms365-tools.txt", "--no-delete"]
     environment:
       MS365_MCP_CLIENT_ID: ${MS365_PERSONAL_CLIENT_ID:?set in mcp.conf}
       MS365_MCP_TENANT_ID: consumers

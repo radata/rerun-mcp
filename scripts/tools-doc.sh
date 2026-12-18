@@ -49,7 +49,7 @@ const changes = n => {
 const oneLine = s => (s ?? '').split('\n')[0].replace(/💡.*$/, '').replace(/\s+/g, ' ').trim()
 const short = s => { const t = oneLine(s); const i = t.search(/\.\s/); return (i > 0 ? t.slice(0, i + 1) : t).slice(0, 160).replace(/\|/g, '\\|') }
 
-const p = spawn('ms-365-mcp-server', ['--enabled-tools-file', '/etc/ms365-tools.txt', ...(process.env.ORG ? ['--org-mode'] : [])], { stdio: ['pipe', 'pipe', 'ignore'] })
+const p = spawn('ms-365-mcp-server', ['--enabled-tools-file', '/etc/ms365-tools.txt', '--no-delete', ...(process.env.ORG ? ['--org-mode'] : [])], { stdio: ['pipe', 'pipe', 'ignore'] })
 const send = o => p.stdin.write(JSON.stringify(o) + '\n')
 let buf = ''
 p.stdout.on('data', d => {

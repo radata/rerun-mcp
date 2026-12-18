@@ -61,11 +61,12 @@ organisations as a service, do the approval steps first:
 
 ## What the coworkers can and cannot do
 
-They can work with mail and calendar only (no Teams, SharePoint or files): read, draft, send, move, and delete to
-Deleted Items, where the user can still restore it.
+They can work with mail and calendar only (no Teams, SharePoint or files): read, draft, send, move, and delete a mail
+to Deleted Items, where the user can still restore it. They cannot delete folders, appointments, calendars or
+attachments: they move mail to a folder, or cancel or decline a meeting, and a person deletes.
 
-We switched off whatever acts **unseen or permanently**: mail rules, mailbox settings, calendar sharing and
-permanent delete. **Read [PERMISSIONS.md](PERMISSIONS.md) before you deploy:** it is our policy, not a given. It
+We switched off whatever acts **unseen or permanently**: mail rules, mailbox settings, calendar sharing,
+permanent delete and every other delete (`--no-delete`). **Read [PERMISSIONS.md](PERMISSIONS.md) before you deploy:** it is our policy, not a given. It
 lists what each permission allows and where to change it (`server/tools-off.txt`, and `SCOPES` in
 `scripts/rerun-azure-apps.sh`).
 

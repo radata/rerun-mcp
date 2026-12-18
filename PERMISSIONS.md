@@ -77,9 +77,10 @@ the account that signed in.
 | Mailbox settings: change; new categories | Same permission as rules (`MailboxSettings.ReadWrite`), so they go with it | permission **and** tools |
 | Calendar sharing: create, change, remove | Gives someone else lasting access to the calendar, unseen | tools only (`Calendars.ReadWrite` also covers normal appointments) |
 | Permanent delete (past Deleted Items) | Cannot be undone by the user. Normal delete stays: it goes to Deleted Items | tools only (`Mail.ReadWrite`) |
+| Every other delete: folders, appointments, calendars, attachments, inbox overrides | A deleted folder takes its mail with it, a deleted calendar its appointments. A coworker moves mail to a folder ("To delete") or cancels or declines a meeting; a person deletes. `delete-mail-message` stays: it is a move to Deleted Items, not a delete | `--no-delete` on both servers (`server/docker-compose.yml`, since ms-365-mcp-server 0.207.0): no tool that sends an HTTP DELETE, nor `$batch` |
 | Rooms (`update-place`, and reading rooms: `list-rooms`, `get-room`, ...) | Changing rooms affects the whole organisation, and reading them needs `Place.Read.All` (admin consent). They exist only in organisation mode, which the Work container runs in for shared mailboxes | tools |
 
-Destructive calls that remain (delete to Deleted Items, delete a folder or appointment) are refused unless
+Destructive calls that remain (delete a mail to Deleted Items, cancel a meeting, send) are refused unless
 the call carries `confirm: true` (`MS365_MCP_REQUIRE_CONFIRM` in `docker-compose.yml`). That is a soft
 lock: the model sets it itself after asking the user.
 
