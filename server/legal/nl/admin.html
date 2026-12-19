@@ -1,0 +1,49 @@
+<!-- title: Voor IT-beheerders -->
+<h1>Voor IT-beheerders</h1>
+<p>Iemand in je organisatie wil zijn Microsoft 365-postvak koppelen aan Rerun op {{SITE}}, beheerd door {{COMPANY}}.
+Microsoft toont hem <strong>{{WORK_APP}}</strong>. Laat je tenant gebruikers alleen toestemming geven aan apps van
+geverifieerde uitgevers, of helemaal niet, dan zien ze "Goedkeuring van beheerder vereist" tot een beheerder de app één keer goedkeurt.</p>
+
+<div class="box">
+  <strong>App-ID (client-ID):</strong> <code>{{WORK_CLIENT_ID}}</code><br>
+  <strong>Soort:</strong> multitenant, public client (PKCE), geen secret, alleen gedelegeerde permissies<br>
+  <strong>Geregistreerd door:</strong> {{COMPANY}}
+</div>
+
+<h2>Goedkeuren voor je organisatie</h2>
+<p>Meld je aan als globale beheerder, beheerder van cloudtoepassingen of toepassingsbeheerder en open:</p>
+<p><a href="{{CONSENT_URL}}"><code>{{CONSENT_URL}}</code></a></p>
+<p>Om zeker te zijn dat Microsoft je eigen tenant gebruikt, kun je <code>organizations</code> in die link vervangen door je
+domein (bijvoorbeeld <code>contoso.com</code>). Microsoft toont dan de permissies hieronder; Accepteren keurt ze goed voor alle
+gebruikers. Daarna staat de app in het Entra-beheercentrum onder <em>Bedrijfstoepassingen</em>.</p>
+<p>In plaats van de link: na de eerste poging van een gebruiker staat de app onder Bedrijfstoepassingen; open hem, dan
+<em>Machtigingen</em> &rarr; <em>Beheerderstoestemming verlenen</em>.</p>
+
+<h2>Waar hij om vraagt</h2>
+<p>Alleen <strong>gedelegeerde</strong> permissies: de app handelt als de gebruiker die zich aanmeldde, nooit als de organisatie.
+Er zijn geen toepassingsmachtigingen, dus niets komt bij postvakken van gebruikers die zelf niet gekoppeld hebben.</p>
+<table>
+  <tr><th>Permissie</th><th>Wat hij toestaat</th></tr>
+  <tr><td><code>User.Read</code></td><td>Zien welk account gekoppeld is</td></tr>
+  <tr><td><code>offline_access</code></td><td>Gekoppeld blijven zonder opnieuw aan te melden</td></tr>
+  <tr><td><code>Mail.Read</code>, <code>Mail.ReadWrite</code></td><td>Mail van de gebruiker lezen, zoeken, concepten maken, verplaatsen en markeren</td></tr>
+  <tr><td><code>Mail.Send</code></td><td>Mail versturen als de gebruiker</td></tr>
+  <tr><td><code>Calendars.Read</code>, <code>Calendars.ReadWrite</code></td><td>Afspraken van de gebruiker lezen en plannen</td></tr>
+  <tr><td><code>MailboxSettings.Read</code></td><td>Tijdzone, werktijden en afwezigheid lezen (alleen lezen)</td></tr>
+  <tr><td><code>Mail.Read.Shared</code>, <code>Mail.ReadWrite.Shared</code></td><td>Gedeelde postvakken waar de gebruiker in Exchange volledige toegang toe heeft</td></tr>
+  <tr><td><code>Mail.Send.Shared</code></td><td>Daaruit versturen, waar de gebruiker Verzenden als of Verzenden namens heeft</td></tr>
+  <tr><td><code>Calendars.Read.Shared</code></td><td>Beschikbaarheid van deelnemers bij het plannen van een vergadering</td></tr>
+</table>
+<p>Bij ons uitgezet, wat de permissies ook toestaan: mailregels, postvakinstellingen wijzigen, agenda's delen, en elk
+verwijderen. Gedeelde postvakken volgen de rechten die je in Exchange instelt; die kunnen wij niet verruimen.</p>
+
+<h2>Beperken wie hem mag gebruiken</h2>
+<p>In de bedrijfstoepassing: <em>Eigenschappen</em> &rarr; <em>Toewijzing vereist?</em> = Ja, en wijs de gebruikers of
+groepen toe onder <em>Gebruikers en groepen</em>. Je beleid voor voorwaardelijke toegang geldt gewoon voor de aanmelding.</p>
+
+<h2>Intrekken</h2>
+<p>Verwijder de bedrijfstoepassing, of haal daar de machtigingen weg. Bestaande koppelingen stoppen bij hun volgende
+tokenvernieuwing; gebruikers kunnen ook zelf ontkoppelen in Rerun.</p>
+
+<p>Zie ook de <a href="privacy.html">privacyverklaring</a> en de <a href="terms.html">gebruiksvoorwaarden</a>.
+Vragen: <a href="mailto:{{CONTACT}}">{{CONTACT}}</a>.</p>

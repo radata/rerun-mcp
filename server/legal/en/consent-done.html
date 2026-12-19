@@ -1,0 +1,16 @@
+<!-- title: Approval -->
+<h1 id="h">Approved</h1>
+<p id="p">{{WORK_APP}} is now approved for your organisation. Your users can connect their Microsoft 365 account in Rerun:
+<a href="{{SITE}}">{{SITE}}</a>.</p>
+<p class="muted" id="e" hidden></p>
+<script>
+  // Microsoft returns here after the admin consent screen: ?admin_consent=True&tenant=... or ?error=...&error_description=...
+  var q = new URLSearchParams(location.search);
+  if (q.get('error')) {
+    document.getElementById('h').textContent = 'Not approved';
+    document.getElementById('p').textContent = 'Microsoft did not approve the app. Nothing was changed in your organisation.';
+    var e = document.getElementById('e'); e.hidden = false;
+    e.textContent = q.get('error') + ': ' + (q.get('error_description') || '');
+  }
+</script>
+<p>Back to <a href="admin.html">for IT administrators</a>.</p>

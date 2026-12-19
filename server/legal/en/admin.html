@@ -1,0 +1,49 @@
+<!-- title: For IT administrators -->
+<h1>For IT administrators</h1>
+<p>Someone in your organisation wants to connect their Microsoft 365 mailbox to Rerun at {{SITE}}, run by {{COMPANY}}.
+Microsoft shows them <strong>{{WORK_APP}}</strong>. If your tenant only lets users consent to apps from verified
+publishers, or none at all, they see "Need admin approval" until an administrator approves the app once.</p>
+
+<div class="box">
+  <strong>App (client) ID:</strong> <code>{{WORK_CLIENT_ID}}</code><br>
+  <strong>Type:</strong> multi-tenant, public client (PKCE), no secret, delegated permissions only<br>
+  <strong>Registered by:</strong> {{COMPANY}}
+</div>
+
+<h2>Approve it for your organisation</h2>
+<p>Sign in as a Global Administrator, Cloud Application Administrator or Application Administrator and open:</p>
+<p><a href="{{CONSENT_URL}}"><code>{{CONSENT_URL}}</code></a></p>
+<p>To make sure Microsoft uses your own tenant, you can replace <code>organizations</code> in that link with your domain
+(for example <code>contoso.com</code>). Microsoft then lists the permissions below; Accept approves them for all users.
+Afterwards the app is listed in the Entra admin center under <em>Enterprise applications</em>.</p>
+<p>Instead of the link: after a user's first attempt the app appears under Enterprise applications; open it, then
+<em>Permissions</em> &rarr; <em>Grant admin consent</em>.</p>
+
+<h2>What it asks for</h2>
+<p>Only <strong>delegated</strong> permissions: the app acts as the user who signed in, never as the organisation.
+There are no application permissions, so nothing reaches mailboxes of users who did not connect themselves.</p>
+<table>
+  <tr><th>Permission</th><th>What it allows</th></tr>
+  <tr><td><code>User.Read</code></td><td>See which account is connected</td></tr>
+  <tr><td><code>offline_access</code></td><td>Stay connected without signing in again</td></tr>
+  <tr><td><code>Mail.Read</code>, <code>Mail.ReadWrite</code></td><td>Read, search, draft, move and flag the user's mail</td></tr>
+  <tr><td><code>Mail.Send</code></td><td>Send mail as the user</td></tr>
+  <tr><td><code>Calendars.Read</code>, <code>Calendars.ReadWrite</code></td><td>Read and plan the user's appointments</td></tr>
+  <tr><td><code>MailboxSettings.Read</code></td><td>Read time zone, working hours and out-of-office (read only)</td></tr>
+  <tr><td><code>Mail.Read.Shared</code>, <code>Mail.ReadWrite.Shared</code></td><td>Shared mailboxes the user has Full Access to in Exchange</td></tr>
+  <tr><td><code>Mail.Send.Shared</code></td><td>Send from them, where the user has Send As or Send on Behalf</td></tr>
+  <tr><td><code>Calendars.Read.Shared</code></td><td>Free/busy of attendees when planning a meeting</td></tr>
+</table>
+<p>Switched off on our side, whatever the permissions allow: mail rules, changing mailbox settings, calendar sharing,
+and every delete. Shared mailboxes follow the rights you set in Exchange; we cannot widen them.</p>
+
+<h2>Limit who can use it</h2>
+<p>In the Enterprise application: <em>Properties</em> &rarr; <em>Assignment required?</em> = Yes, then assign the users
+or groups under <em>Users and groups</em>. Your Conditional Access policies apply to the sign-in as usual.</p>
+
+<h2>Revoke it</h2>
+<p>Delete the Enterprise application, or remove its permissions there. Existing connections stop working at their next
+token refresh; users can also disconnect themselves in Rerun.</p>
+
+<p>See also the <a href="privacy.html">privacy statement</a> and <a href="terms.html">terms of use</a>.
+Questions: <a href="mailto:{{CONTACT}}">{{CONTACT}}</a>.</p>

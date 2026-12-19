@@ -177,14 +177,14 @@ Send As in Exchange. The Exchange side ends access everywhere, Outlook included.
 
 ## C. Once per company: allow shared mailboxes (Rerun operator)
 
-Rerun's Microsoft app ("Rerun Mail - Work") needs the shared-mailbox permissions in each company's
+Rerun's Microsoft Work app ("&lt;brand&gt; - Work", before brands "Rerun Mail - Work") needs the shared-mailbox permissions in each company's
 Azure tenant that runs a Rerun server. An admin of that tenant runs, in **Azure Cloud Shell**:
 
 ```bash
 bash rerun-azure-apps.sh run https://rerun.<domain>      # upload the current script first
 ```
 
-Check the first line for the current version (`v2026-12-11.1` or later), and under "Rerun Mail - Work":
+Check the first line for the current version (`v2026-12-11.1` or later), and under "&lt;brand&gt; - Work":
 `permissions added: Calendars.Read.Shared Mail.Read.Shared Mail.ReadWrite.Shared Mail.Send.Shared`
 (or "unchanged" when done before). Existing return addresses are kept. A notice that the subscription "is not registered
 to Microsoft.CloudShell Namespace" is harmless for this script (the session is temporary; nothing has to be kept). Details: [PERMISSIONS.md](../PERMISSIONS.md).

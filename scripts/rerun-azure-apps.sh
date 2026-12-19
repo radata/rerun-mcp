@@ -6,6 +6,7 @@
 #   bash rerun-azure-apps.sh run         # does it
 #   bash rerun-azure-apps.sh plan nl     # same, in Dutch (en is the default)
 #   bash rerun-azure-apps.sh version     # which version this copy is (also on the first line of plan/run)
+#   bash rerun-azure-apps.sh plan hw     # in the repo: only the server servers/hw.conf (its site, brand, app IDs)
 #   bash rerun-azure-apps.sh test-mailboxes plan|run <tester@yourcompany.com>
 #                                        # the three test mailboxes of docs/tool-tests.md (see below)
 #
@@ -16,14 +17,25 @@
 #   2. mail-apps.env, with a RERUN_URLS= line: in the config folder (RERUN_MCP_CONF, or
 #      rerun-mcp-conf next to the repo), or next to this script (handy in Cloud Shell)
 #   3. RERUN_APP_URL of every servers/<name>.conf in the config folder
+#   A server name as argument (plan hw) takes that server's site, LEGAL_BRAND and app IDs instead.
+#
+# Name and links on Microsoft's sign-in screen (optional; same keys in mail-apps.env, or a server name):
+#   RERUN_APPS_BRAND="Rerun Apps by example.com"   apps "<brand> - Work" and "<brand> - Personal";
+#                                                  default: "Rerun Apps by <domain of the first site>"
+#   RERUN_LEGAL_URL=https://rerun.example.com/legal  privacy, terms, IT-admin page (mcp-apps.sh serves them);
+#                                                  default: <first site>/legal
+#   MS365_WORK_CLIENT_ID=... MS365_PERSONAL_CLIENT_ID=...  find the apps by ID, so a rename is safe;
+#                                                  without them: by the new name, then the old "Rerun Mail - ..."
 #
 # What it does, idempotent (safe to run twice; a new site = run again with it added):
-#   1. "Rerun Mail - Work":     multi-tenant, work and school accounts only (Microsoft 365)
-#   2. "Rerun Mail - Personal": personal Microsoft accounts only (Outlook.com, Hotmail, Live)
+#   1. "<brand> - Work":     multi-tenant, work and school accounts only (Microsoft 365)
+#   2. "<brand> - Personal": personal Microsoft accounts only (Outlook.com, Hotmail, Live)
 #   Both: public client (PKCE), NO secret and NO certificate; delegated permissions for
 #   mail and calendar of the signed-in user only (read, write, send); Work also the shared
 #   mailboxes that user has in Exchange (Full Access, Send As); one exact return
-#   address per Rerun site: <site>/api/mcp/oauth/callback. Existing return addresses are kept.
+#   address per Rerun site: <site>/api/mcp/oauth/callback (Work also <site>/legal/consent-done.html,
+#   where Microsoft returns after an admin approved the app for a whole organisation). Existing return
+#   addresses are kept. Name, description, home page, privacy, terms and support links (the legal pages).
 #   3. prints the two app IDs for servers/<name>.conf of every Rerun server that uses these apps.
 #
 # Why two apps: personal and work accounts are kept apart (same decision as Desk,
@@ -45,18 +57,33 @@ set -Eeuo pipefail
 
 # Raise on every change, so a copy uploaded to Cloud Shell (which keeps nothing between sessions)
 # shows on its first line whether it is the current one.
-VERSION="2026-12-18.1"   # test-mailboxes: TEST_SHARED, TEST_SHARED_NONE, TEST_FRESH (connection flow)
+VERSION="2026-12-19.1"   # brand, legal links, apps found by ID; server name as argument
 
 # Arguments in any order: plan|run, en|nl, and the sites (https://...), which win over RERUN_URLS.
 MODE=plan; UI_LANG=en; ARG_URLS=""; TASK=apps; TESTER=""
-for a in "$@"; do case $a in version|--version) echo "rerun-azure-apps.sh $VERSION"; exit 0 ;; plan|run) MODE=$a ;; en|nl) UI_LANG=$a ;; http*) ARG_URLS="$ARG_URLS $a" ;; test-mailboxes) TASK=$a ;; *@*) TESTER=$a ;; *) MODE=$a ;; esac; done
+for a in "$@"; do case $a in version|--version) echo "rerun-azure-apps.sh $VERSION"; exit 0 ;; plan|run) MODE=$a ;; en|nl) UI_LANG=$a ;; http*) ARG_URLS="$ARG_URLS $a" ;; test-mailboxes) TASK=$a ;; *@*) TESTER=$a ;; *) OTHER=$a ;; esac; done
 [ -z "$ARG_URLS" ] || RERUN_URLS=$ARG_URLS
 # ---- the Rerun sites: see the top of this file ----------------------------------------------
 HERE=$(cd "$(dirname "$0")" && pwd)
 CFG=${RERUN_MCP_CONF:-$HERE/../../rerun-mcp-conf}
+# A server name (servers/<name>.conf of the config folder): that server only. Anything else is a mode.
+SERVER_CONF=""
+if [ -n "${OTHER:-}" ]; then
+  if [ -f "$CFG/servers/$OTHER.conf" ]; then SERVER_CONF=$CFG/servers/$OTHER.conf; else MODE=$OTHER; fi
+fi
+conf_val() { sed -n "s/^$1=//p" "$2" | tr -d '"'"'"'' | tail -1; }
+if [ -n "$SERVER_CONF" ]; then
+  [ -n "$ARG_URLS" ] || RERUN_URLS=$(conf_val RERUN_APP_URL "$SERVER_CONF")
+  : "${RERUN_APPS_BRAND:=$(conf_val LEGAL_BRAND "$SERVER_CONF")}"
+  : "${MS365_WORK_CLIENT_ID:=$(conf_val MS365_WORK_CLIENT_ID "$SERVER_CONF")}"
+  : "${MS365_PERSONAL_CLIENT_ID:=$(conf_val MS365_PERSONAL_CLIENT_ID "$SERVER_CONF")}"
+fi
 for f in "$CFG/mail-apps.env" "$HERE/mail-apps.env"; do
   if [ -z "${RERUN_URLS:-}" ] && [ -f "$f" ]; then
-    RERUN_URLS=$(sed -n 's/^RERUN_URLS=//p' "$f" | tr -d '"'"'"'')
+    RERUN_URLS=$(conf_val RERUN_URLS "$f")
+  fi
+  if [ -f "$f" ]; then
+    : "${RERUN_APPS_BRAND:=$(conf_val RERUN_APPS_BRAND "$f")}"; : "${RERUN_LEGAL_URL:=$(conf_val RERUN_LEGAL_URL "$f")}"
   fi
 done
 if [ -z "${RERUN_URLS:-}" ]; then
@@ -105,7 +132,7 @@ ok()   { printf '  %s✓%s %s\n' "$GRN" "$R" "$*"; }
 todo() { printf '  %s○%s %s\n' "$YEL" "$R" "$*"; }
 info() { printf '  %s%s%s\n' "$D" "$*" "$R"; }
 die()  { printf '\n  %s%s✗ %s%s %s\n\n' "$B" "$RED" "$(t 'Stopped:' 'Gestopt:')" "$R" "$*" >&2; exit 1; }
-case "$MODE" in plan|run) ;; *) die "$(t 'use: bash rerun-azure-apps.sh plan|run [en|nl]' 'gebruik: bash rerun-azure-apps.sh plan|run [en|nl]')";; esac
+case "$MODE" in plan|run) ;; *) die "$(t 'use: bash rerun-azure-apps.sh plan|run [en|nl] [<server> | <site>...]' 'gebruik: bash rerun-azure-apps.sh plan|run [en|nl] [<server> | <site>...]')";; esac
 
 # ---- test-mailboxes: see the top of this file --------------------------------------------------
 if [ "$TASK" = test-mailboxes ]; then
@@ -187,11 +214,22 @@ command -v jq >/dev/null || die "jq $(t 'not found' 'niet gevonden')"
 
 TENANT=$(az account show --query tenantId -o tsv) || die "$(t 'not signed in: az login' 'niet ingelogd: az login')"
 TENANT_NAME=$(az rest --method GET --url https://graph.microsoft.com/v1.0/organization --query 'value[0].displayName' -o tsv 2>/dev/null || echo "?")
-printf '%sRerun Mail apps%s  v%s · %s (%s) · %s\n' "$B" "$R" "$VERSION" "$TENANT_NAME" "$TENANT" "$MODE"
+printf '%sRerun Microsoft apps%s  v%s · %s (%s) · %s\n' "$B" "$R" "$VERSION" "$TENANT_NAME" "$TENANT" "$MODE"
 [ "$MODE" = plan ] && info "$(t 'plan: nothing is changed' 'plan: er wordt niets veranderd')"
 
 REDIRECTS=$(for u in $RERUN_URLS; do printf '%s/api/mcp/oauth/callback\n' "${u%/}"; done | jq -R . | jq -s .)
-info "$(t 'return addresses:' 'terugkeeradressen:') $(echo "$REDIRECTS" | jq -r 'join(", ")')"
+# Work: also the page Microsoft returns to after an admin approved it for a whole organisation.
+WORK_REDIRECTS=$(for u in $RERUN_URLS; do printf '%s/api/mcp/oauth/callback\n%s/legal/consent-done.html\n' "${u%/}" "${u%/}"; done | jq -R . | jq -s .)
+info "$(t 'return addresses:' 'terugkeeradressen:') $(echo "$WORK_REDIRECTS" | jq -r 'join(", ")')"
+# Name and legal links: the same defaults as the pages (legal-render.sh), so screen and pages agree.
+FIRST_SITE=$(set -- $RERUN_URLS; echo "${1%/}")
+SITES=$(for u in $RERUN_URLS; do printf '%s ' "${u%/}"; done); SITES=${SITES% }
+DOMAIN=${FIRST_SITE#https://}; DOMAIN=${DOMAIN%%/*}; DOMAIN=${DOMAIN%%:*}; DOMAIN=${DOMAIN#rerun.}
+BRAND=${RERUN_APPS_BRAND:-Rerun Apps by $DOMAIN}
+LEGAL=${RERUN_LEGAL_URL:-$FIRST_SITE/legal}; LEGAL=${LEGAL%/}
+[[ $LEGAL =~ ^https://[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]] || die "$(t 'not a legal pages address:' 'geen adres voor juridische pagina'"'"'s:') $LEGAL"
+WORK_NAME="$BRAND - Work"; PERSONAL_NAME="$BRAND - Personal"
+info "$(t 'names:' 'namen:') \"$WORK_NAME\", \"$PERSONAL_NAME\" · $(t 'legal pages:' 'juridische pagina'"'"'s:') $LEGAL/"
 
 # Delegated permission ids, looked up by name at Microsoft Graph (never typed by hand).
 # Only name and id (hundreds of permissions, with long descriptions otherwise), and in a file:
@@ -209,11 +247,18 @@ access_for() {
 }
 
 declare -A APP_ID
-# $1 display name, $2 signInAudience, $3 the permission names
+# $1 display name, $2 signInAudience, $3 the permission names, $4 the old name (before brands),
+# $5 its client ID if known (found by ID first: a rename is safe), $6 return addresses (JSON), $7 description
 ensure_app() {
-  local name="$1" audience="$2" scopes="$3" obj appid existing body access
+  local name="$1" audience="$2" scopes="$3" legacy="$4" cid="$5" redirects="$6" desc="$7" obj appid existing body access cur
   access=$(access_for "$scopes")
-  obj=$(az ad app list --display-name "$name" --query '[0].id' -o tsv)
+  obj=""
+  if [ -n "$cid" ]; then
+    obj=$(az ad app show --id "$cid" --query id -o tsv 2>/dev/null || true)
+    [ -n "$obj" ] || die "$(t "app $cid not found in this tenant: signed in to the right tenant? (az login --tenant ...)" "app $cid niet gevonden in deze tenant: in de juiste tenant ingelogd? (az login --tenant ...)")"
+  fi
+  [ -n "$obj" ] || obj=$(az ad app list --display-name "$name" --query '[0].id' -o tsv)
+  [ -n "$obj" ] || obj=$(az ad app list --display-name "$legacy" --query '[0].id' -o tsv)
   if [ -z "$obj" ]; then
     if [ "$MODE" = plan ]; then todo "$(t 'would create' 'zou aanmaken') \"$name\" ($audience)"; APP_ID[$name]="(new)"; return; fi
     appid=$(az ad app create --display-name "$name" --query appId -o tsv)
@@ -221,6 +266,11 @@ ensure_app() {
     ok "$(t 'created' 'aangemaakt') \"$name\""
   fi
   appid=$(az ad app show --id "$obj" --query appId -o tsv)
+  cur=$(az ad app show --id "$obj" --query '{n: displayName, p: info.privacyStatementUrl}' -o json)
+  # plan: still to do (○); run: done below in the same PATCH (✓).
+  local mark=todo; [ "$MODE" = run ] && mark=ok
+  if [ "$(echo "$cur" | jq -r .n)" != "$name" ]; then $mark "$(t 'name:' 'naam:') \"$(echo "$cur" | jq -r .n)\" -> \"$name\""; fi
+  if [ "$(echo "$cur" | jq -r '.p // ""')" != "$LEGAL/privacy.html" ]; then $mark "$(t 'privacy, terms and support links:' 'links naar privacy, voorwaarden en ondersteuning:') $LEGAL/"; fi
   existing=$(az ad app show --id "$obj" --query 'publicClient.redirectUris' -o json)
   # Which Graph permissions change: the app's current list against SCOPES, by name.
   local have want added removed
@@ -232,32 +282,41 @@ ensure_app() {
   [ -z "${added// /}" ] || todo "$(t 'permissions added:' 'permissies erbij:') $added"
   [ -z "${removed// /}" ] || todo "$(t 'permissions removed:' 'permissies eraf:') $removed"
   [ -n "${added// /}${removed// /}" ] || ok "$(t 'permissions unchanged:' 'permissies ongewijzigd:') $(echo $want)"
-  body=$(jq -n --arg aud "$audience" --argjson redir "$(jq -n --argjson a "$existing" --argjson b "$REDIRECTS" '($a // []) + $b | unique')" --argjson access "$access" \
-    '{signInAudience: $aud, isFallbackPublicClient: true, api: {requestedAccessTokenVersion: 2},
-      publicClient: {redirectUris: $redir}, web: {redirectUris: [], implicitGrantSettings: {enableAccessTokenIssuance: false, enableIdTokenIssuance: false}},
+  body=$(jq -n --arg aud "$audience" --argjson redir "$(jq -n --argjson a "$existing" --argjson b "$redirects" '($a // []) + $b | unique')" --argjson access "$access" \
+    --arg name "$name" --arg desc "$desc" --arg legal "$LEGAL" --arg home "$FIRST_SITE" --arg notes "Managed by rerun-azure-apps.sh $VERSION (rerun-mcp)." \
+    '{displayName: $name, description: $desc, notes: $notes,
+      info: {marketingUrl: ($legal + "/index.html"), privacyStatementUrl: ($legal + "/privacy.html"),
+             termsOfServiceUrl: ($legal + "/terms.html"), supportUrl: ($legal + "/admin.html")},
+      signInAudience: $aud, isFallbackPublicClient: true, api: {requestedAccessTokenVersion: 2},
+      publicClient: {redirectUris: $redir}, web: {homePageUrl: $home, redirectUris: [], implicitGrantSettings: {enableAccessTokenIssuance: false, enableIdTokenIssuance: false}},
       requiredResourceAccess: $access}')
   if [ "$MODE" = run ]; then
     az rest --method PATCH --url "https://graph.microsoft.com/v1.0/applications/$obj" --headers 'Content-Type=application/json' --body "$body" -o none
     if [ "$(az ad app credential list --id "$obj" --query 'length(@)' -o tsv)" != 0 ]; then
       todo "$(t 'this app has a secret or certificate; Rerun does not use it: delete it in the portal' 'deze app heeft een secret of certificaat; Rerun gebruikt het niet: verwijder het in de portal')"
     fi
-    ok "\"$name\": $audience, $(t 'public client, permissions and return addresses set' 'public client, permissies en terugkeeradressen gezet')"
+    ok "\"$name\": $audience, $(t 'public client, permissions, return addresses, name and legal links set' 'public client, permissies, terugkeeradressen, naam en juridische links gezet')"
   else
-    ok "\"$name\" $(t 'exists; would set' 'bestaat; zou zetten'): $audience, public client, $(echo "$REDIRECTS" | jq length) $(t 'return addresses' 'terugkeeradressen')"
+    ok "\"$name\" $(t 'exists; would set' 'bestaat; zou zetten'): $audience, public client, $(echo "$redirects" | jq length) $(t 'return addresses' 'terugkeeradressen'), $(t 'name and legal links' 'naam en juridische links')"
   fi
   APP_ID[$name]="$appid"
 }
 
-step "Rerun Mail - Work  ($(t 'Microsoft 365, any company' 'Microsoft 365, elk bedrijf'))"
-ensure_app "Rerun Mail - Work" AzureADMultipleOrgs "$WORK_SCOPES"
-if [ "$MODE" = run ] && ! az ad sp show --id "${APP_ID[Rerun Mail - Work]}" >/dev/null 2>&1; then
-  az ad sp create --id "${APP_ID[Rerun Mail - Work]}" -o none && ok "$(t 'added to our own directory too (our staff can sign in)' 'ook in onze eigen directory gezet (ons personeel kan inloggen)')"
+# Graph allows 1024 characters; these stay well below.
+WORK_DESC="Connects a Microsoft 365 work or school account to Rerun ($SITES). AI coworkers in Rerun work with that account's mail and calendar as the signed-in user: delegated permissions only, nothing organisation-wide. For IT administrators: $LEGAL/admin.html"
+PERSONAL_DESC="Connects a personal Microsoft account (Outlook.com, Hotmail, Live) to Rerun ($SITES). AI coworkers in Rerun work with that account's mail and calendar as the signed-in user. Privacy: $LEGAL/privacy.html"
+
+step "$WORK_NAME  ($(t 'Microsoft 365, any company' 'Microsoft 365, elk bedrijf'))"
+ensure_app "$WORK_NAME" AzureADMultipleOrgs "$WORK_SCOPES" "Rerun Mail - Work" "${MS365_WORK_CLIENT_ID:-}" "$WORK_REDIRECTS" "$WORK_DESC"
+if [ "$MODE" = run ] && ! az ad sp show --id "${APP_ID[$WORK_NAME]}" >/dev/null 2>&1; then
+  az ad sp create --id "${APP_ID[$WORK_NAME]}" -o none && ok "$(t 'added to our own directory too (our staff can sign in)' 'ook in onze eigen directory gezet (ons personeel kan inloggen)')"
 fi
 
-step "Rerun Mail - Personal  ($(t 'Outlook.com, Hotmail, Live' 'Outlook.com, Hotmail, Live'))"
-ensure_app "Rerun Mail - Personal" PersonalMicrosoftAccount "$SCOPES"
+step "$PERSONAL_NAME  ($(t 'Outlook.com, Hotmail, Live' 'Outlook.com, Hotmail, Live'))"
+ensure_app "$PERSONAL_NAME" PersonalMicrosoftAccount "$SCOPES" "Rerun Mail - Personal" "${MS365_PERSONAL_CLIENT_ID:-}" "$REDIRECTS" "$PERSONAL_DESC"
 
 step "$(t 'For servers/<name>.conf of every Rerun server above' 'Voor servers/<naam>.conf van elke Rerun-server hierboven')"
-printf '\n  MS365_WORK_CLIENT_ID=%s\n  MS365_PERSONAL_CLIENT_ID=%s\n\n' "${APP_ID[Rerun Mail - Work]}" "${APP_ID[Rerun Mail - Personal]}"
+printf '\n  MS365_WORK_CLIENT_ID=%s\n  MS365_PERSONAL_CLIENT_ID=%s\n\n' "${APP_ID[$WORK_NAME]}" "${APP_ID[$PERSONAL_NAME]}"
 info "$(t 'These are app IDs, not secrets: servers/<name>.conf in the config folder. Then per server: scripts/deploy.sh <server> run' 'Dit zijn app-ID'"'"'s, geen geheimen: servers/<naam>.conf in de configmap. Daarna per server: scripts/deploy.sh <server> run')"
 [ "$MODE" = plan ] && info "$(t 'Then: bash rerun-azure-apps.sh run' 'Daarna: bash rerun-azure-apps.sh run')"
+exit 0

@@ -15,8 +15,8 @@ tool needs it. Generated lists of what is left: [tools/ms365.md](tools/ms365.md)
 
 ## Microsoft 365 and Outlook.com
 
-Sign-in screen: **"Rerun Mail - Work"** (Microsoft 365, any organisation) or **"Rerun Mail - Personal"**
-(Outlook.com, Hotmail, Live). Both delegated: a coworker acts only as the user who signed in, on that
+Sign-in screen: **"&lt;brand&gt; - Work"** (Microsoft 365, any organisation) or **"&lt;brand&gt; - Personal"**
+(Outlook.com, Hotmail, Live), for example "Rerun Apps by example.com - Work". Both delegated: a coworker acts only as the user who signed in, on that
 user's own mailbox and calendar, and (Work only) the shared mailboxes that user has in Exchange. Public clients (PKCE): no secret on any server.
 
 | Permission | What it allows the coworker | In our policy |
@@ -95,8 +95,9 @@ lock: the model sets it itself after asking the user.
   (Microsoft account: account.microsoft.com, Privacy, Apps and services; organisation: Enterprise
   applications in Entra ID).
 - **Organisation admins:** a work account may only connect when the user's organisation allows users to
-  consent to apps, or an admin approves "Rerun Mail - Work" for everyone. The sign-in screen marks the app
-  as unverified until the publisher is verified in Entra ID (Microsoft Partner Network).
+  consent to apps, or an admin approves "&lt;brand&gt; - Work" for everyone: the link and the permissions are on
+  `<RERUN_APP_URL>/legal/admin.html`, which the server serves for exactly that. The sign-in screen marks the app
+  as unverified until the publisher is verified in Entra ID (Microsoft AI Cloud Partner Program ID).
 
 ## Gmail
 

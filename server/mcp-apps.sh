@@ -8,8 +8,10 @@
 # What it does, idempotent (safe to run twice), all from mcp.conf:
 #   1. checks mcp.conf (the Microsoft app IDs come from rerun-azure-apps.sh, once);
 #   2. builds and starts the MCP containers (Microsoft 365, Outlook.com), loopback only;
-#   3. shows the proxy block for their public names and checks they answer;
-#   4. puts the apps in Rerun's catalog and hides the apps that only connect through an intermediary.
+#   3. renders the apps' legal pages (legal-render.sh: privacy, terms, IT administrators) and serves
+#      them on <RERUN_APP_URL>/legal/ (container legal, when LEGAL_PORT is set);
+#   4. shows the proxy block for their public names and checks they answer;
+#   5. puts the apps in Rerun's catalog and hides the apps that only connect through an intermediary.
 # Users then only click: Apps -> Microsoft 365 -> Sign in with Microsoft.
 #
 # Nothing secret on this server: the Microsoft apps are public clients (PKCE), and
@@ -29,7 +31,7 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
 else
   B='' D='' R='' RED='' GRN='' YEL='' BLU=''
 fi
-STEP=0 STEPS=4 TODO=0
+STEP=0 STEPS=5 TODO=0
 step() { STEP=$((STEP+1)); printf '\n%s%s[%d/%d]%s %s%s%s\n' "$B" "$BLU" "$STEP" "$STEPS" "$R" "$B" "$*" "$R"; }
 ok()   { printf '  %s✓%s %s\n' "$GRN" "$R" "$*"; }
 todo() { printf '  %s○%s %s\n' "$YEL" "$R" "$*"; TODO=$((TODO+1)); }
@@ -87,7 +89,48 @@ for a in "${APPS[@]}"; do
   elif [ "$MODE" = run ]; then sleep 5; curl -fsS -m 5 "http://127.0.0.1:${!port_var}/health" >/dev/null 2>&1 && ok "$a $(t 'answers on' 'antwoordt op') 127.0.0.1:${!port_var}" || todo "$a $(t 'does not answer yet: docker logs' 'antwoordt nog niet: docker logs') rerun-mcp-$a"; fi
 done
 
-# ---- 3. proxy ----------------------------------------------------------------------
+# ---- 3. legal pages ----------------------------------------------------------------
+# What Microsoft links to from the sign-in screen (privacy statement, terms) and what an IT administrator
+# of another organisation reads before approving the Work app. Rendered from LEGAL_* in mcp.conf.
+step "$(t 'Legal pages (privacy, terms, IT administrators)' "Juridische pagina's (privacy, voorwaarden, IT-beheerders)")"
+LEGAL_URL="${RERUN_APP_URL%/}/legal"
+if [ -z "${LEGAL_PORT:-}" ]; then
+  todo "$(t 'LEGAL_PORT is not set in mcp.conf: no legal pages. Other organisations need them to approve the Work app' 'LEGAL_PORT staat niet in mcp.conf: geen juridische pagina'"'"'s. Andere organisaties hebben ze nodig om de Work-app goed te keuren')"
+else
+  tmp=$(mktemp -d)
+  if ! open=$(bash legal-render.sh "$tmp"); then rm -rf "$tmp"; die "$(t 'legal-render.sh failed, see above' 'legal-render.sh mislukt, zie hierboven')"; fi
+  if [ "$MODE" = run ]; then
+    # In place: the container has legal-site/ mounted, a new folder would not reach it.
+    mkdir -p legal-site && chmod a+rx legal-site && rm -rf legal-site/legal && cp -R "$tmp/legal" legal-site/
+    log=$(mktemp)
+    if dc up -d legal >"$log" 2>&1; then ok "$(t 'pages rendered; started: legal' "pagina's gemaakt; gestart: legal")"; rm -f "$log"
+    else tail -20 "$log" | sed 's/^/      /'; rm -f "$log"; rm -rf "$tmp"; die "$(t 'docker compose failed, see above' 'docker compose mislukt, zie hierboven')"; fi
+  elif docker ps --format '{{.Names}}' | grep -qx rerun-mcp-legal; then ok "$(t 'rerun-mcp-legal runs; would render the pages again' "rerun-mcp-legal draait; zou de pagina's opnieuw maken")"
+  else todo "$(t 'would render the pages and start rerun-mcp-legal' "zou de pagina's maken en rerun-mcp-legal starten")"; fi
+  rm -rf "$tmp"
+  if [ -n "$open" ]; then todo "$(t 'not filled in yet, shown as [KEY] on the pages (mcp.conf):' 'nog niet ingevuld, op de pagina'"'"'s als [KEY] (mcp.conf):') ${open#OPEN }"
+  else ok "$(t 'company details filled in' 'bedrijfsgegevens ingevuld')"; fi
+  # Compared as text: curl | grep -q can fail under pipefail when grep stops reading first.
+  legal_up() { [[ $(curl -fsS -m 5 "http://127.0.0.1:$LEGAL_PORT/legal/index.html" 2>/dev/null) == *rerun-mcp-legal* ]]; }
+  if legal_up || { [ "$MODE" = run ] && sleep 3 && legal_up; }; then ok "legal $(t 'answers on' 'antwoordt op') 127.0.0.1:$LEGAL_PORT"
+  elif [ "$MODE" = run ]; then todo "legal $(t 'does not answer yet: docker logs rerun-mcp-legal' 'antwoordt nog niet: docker logs rerun-mcp-legal')"; fi
+  if [[ $(curl -fsS -m 8 "$LEGAL_URL/index.html" 2>/dev/null) == *rerun-mcp-legal* ]]; then ok "$LEGAL_URL/ $(t 'answers' 'antwoordt')"
+  else
+    site=${RERUN_APP_URL#https://}; site=${site%%/*}
+    if [ "$PROXY_KIND" = caddy-dev ]; then
+      todo "$LEGAL_URL/ $(t "does not answer yet. In the proxy's wildcard block, ABOVE the handle for $site, then reload:" "antwoordt nog niet. In het wildcard-blok van de proxy, BOVEN de handle voor $site, en herlaad:")"
+      printf '\t@legal {\n\t\thost %s\n\t\tpath /legal /legal/*\n\t}\n\thandle @legal {\n\t\tredir /legal /legal/ 308\n\t\timport dev_proxy %s\n\t}\n' "$site" "$LEGAL_PORT" | sed 's/^/      /'
+    else
+      todo "$LEGAL_URL/ $(t "does not answer yet. In the proxy's site block for $site (it goes before its reverse_proxy by itself), then reload:" "antwoordt nog niet. In het site-blok van de proxy voor $site (gaat vanzelf voor zijn reverse_proxy), en herlaad:")"
+      printf '\t# The Microsoft apps'"'"' privacy, terms and admin page (rerun-mcp, container legal).\n\t@legal path /legal /legal/*\n\thandle @legal {\n\t\tredir /legal /legal/ 308\n\t\treverse_proxy 127.0.0.1:%s\n\t}\n' "$LEGAL_PORT" | sed 's/^/      /'
+    fi
+  fi
+  # The app registrations link to these pages: rerun-azure-apps.sh sets them, in this server's tenant.
+  info "$(t 'Microsoft apps (name, privacy, terms, admin return page): in Azure Cloud Shell of the tenant that owns them:' 'Microsoft-apps (naam, privacy, voorwaarden, terugkeerpagina beheerder): in Azure Cloud Shell van de tenant die ze bezit:')"
+  info "  RERUN_URLS='${RERUN_APP_URL%/}' RERUN_APPS_BRAND='${LEGAL_BRAND:-Rerun Apps by $(d=${RERUN_APP_URL#https://}; d=${d%%/*}; echo "${d#rerun.}")}' MS365_WORK_CLIENT_ID=${MS365_WORK_CLIENT_ID:-} MS365_PERSONAL_CLIENT_ID=${MS365_PERSONAL_CLIENT_ID:-} bash rerun-azure-apps.sh plan"
+fi
+
+# ---- 4. proxy ----------------------------------------------------------------------
 step "$(t 'Public names (proxy)' 'Publieke namen (proxy)')"
 block() { # $1 app short name, $2 port
   local h; h=$(host_of "$1")
@@ -126,7 +169,7 @@ case "$PROXY_KIND" in
   *) info "$(t "production: DNS $WILD CNAME $FD, once. A server behind $FD also needs its SNI route there." "productie: DNS $WILD CNAME $FD, één keer. Een server achter $FD heeft daar ook de SNI-route nodig.")" ;;
 esac
 
-# ---- 4. catalog --------------------------------------------------------------------
+# ---- 5. catalog --------------------------------------------------------------------
 step "$(t "Rerun's app catalog" 'De app-catalogus van Rerun')"
 work_url=""; personal_url=""
 [[ " ${APPS[*]} " == *" ms365-work "* ]] && work_url="$MS365_WORK_PUBLIC_URL"
@@ -170,3 +213,5 @@ else
   printf '%s%s○ %s %s%s\n' "$B" "$YEL" "$TODO" "$(t 'point(s) open, see above.' 'punt(en) open, zie hierboven.')" "$R"
   [ "$MODE" = plan ] && info "$(t 'Then: bash mcp-apps.sh run' 'Daarna: bash mcp-apps.sh run')"
 fi
+# Open points are reported above, not a failure: deploy.sh all goes on to the next server.
+exit 0

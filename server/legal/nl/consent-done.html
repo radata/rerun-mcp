@@ -1,0 +1,16 @@
+<!-- title: Goedkeuring -->
+<h1 id="h">Goedgekeurd</h1>
+<p id="p">{{WORK_APP}} is nu goedgekeurd voor je organisatie. Je gebruikers kunnen hun Microsoft 365-account koppelen in Rerun:
+<a href="{{SITE}}">{{SITE}}</a>.</p>
+<p class="muted" id="e" hidden></p>
+<script>
+  // Microsoft keert hier terug na het toestemmingsscherm: ?admin_consent=True&tenant=... of ?error=...&error_description=...
+  var q = new URLSearchParams(location.search);
+  if (q.get('error')) {
+    document.getElementById('h').textContent = 'Niet goedgekeurd';
+    document.getElementById('p').textContent = 'Microsoft heeft de app niet goedgekeurd. Er is niets veranderd in je organisatie.';
+    var e = document.getElementById('e'); e.hidden = false;
+    e.textContent = q.get('error') + ': ' + (q.get('error_description') || '');
+  }
+</script>
+<p>Terug naar <a href="admin.html">voor IT-beheerders</a>.</p>

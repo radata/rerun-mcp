@@ -27,14 +27,31 @@ This repo contains **no app registrations and no keys**. Whoever deploys it regi
 their own Azure tenant (`scripts/rerun-azure-apps.sh`), and their own Google OAuth client
 ([docs/gmail-setup.md](docs/gmail-setup.md)). Your users sign in to *your* apps; nothing goes through ours.
 
-The script creates two apps:
+The script creates two apps, named after your brand (`RERUN_APPS_BRAND`, or `LEGAL_BRAND` of a server; default
+"Rerun Apps by &lt;domain&gt;"):
 
 | App | Who can sign in |
 |---|---|
-| **Rerun Mail - Work** | work and school accounts of any organisation (multi-tenant) |
-| **Rerun Mail - Personal** | personal Microsoft accounts (Outlook.com, Hotmail, Live) |
+| **&lt;brand&gt; - Work** | work and school accounts of any organisation (multi-tenant) |
+| **&lt;brand&gt; - Personal** | personal Microsoft accounts (Outlook.com, Hotmail, Live) |
 
-Both are public clients (PKCE): there is no secret to store on any server.
+Both are public clients (PKCE): there is no secret to store on any server. Apps registered before brands were
+named "Rerun Mail - Work" and "Rerun Mail - Personal"; the script finds them by their ID and renames them.
+
+**Several operators.** A server run by another company uses apps registered in that company's own tenant, with
+its own brand and legal pages: its `servers/<name>.conf` holds those app IDs and `LEGAL_*` keys, and that
+company's admin runs the script for it (`plan <server>` in the repo, or the line `mcp-apps.sh` prints).
+
+**Legal pages.** Each server serves a privacy statement, terms of use and a page for IT administrators on
+`<RERUN_APP_URL>/legal/` (English, and Dutch under `/legal/nl/`), filled in from `LEGAL_*` in its conf (see
+`servers/example.conf`). The script puts these links on the app registrations, so Microsoft shows them on the
+sign-in screen. Until the company details are known, a value can be a `[placeholder]`: it shows on the page as
+is, and `mcp-apps.sh` lists it as open.
+
+**Other organisations.** Many tenants do not let users consent to an app from an unverified publisher, so the
+user sees "Need admin approval". Their administrator approves the Work app once for the whole organisation with
+the link on `<RERUN_APP_URL>/legal/admin.html` (Microsoft returns to `/legal/consent-done.html`); after that,
+every user of that organisation can connect. Personal accounts have no administrator and consent themselves.
 
 **Own use or SaaS.** For your own organisation and accounts you know, an unverified app is fine: the sign-in
 screen shows it as unverified, and the user (or their admin) accepts it once. If you offer Rerun to other
@@ -86,7 +103,7 @@ Run it again after raising `MS365_MCP_VERSION` or changing the filter.
 | Folder | What | Runs where |
 |---|---|---|
 | `scripts/` | `deploy.sh`, `tools-doc.sh`, `rerun-azure-apps.sh` | your own machine (`rerun-azure-apps.sh`: Azure Cloud Shell) |
-| `server/` | Dockerfile, compose, tool filter, `mcp-apps.sh`, catalog | copied as a whole to each server as `rerun-mcp/`, next to its `rerun/` |
+| `server/` | Dockerfile, compose, tool filter, `mcp-apps.sh`, catalog, legal pages (`legal/`, `legal-render.sh`) | copied as a whole to each server as `rerun-mcp/`, next to its `rerun/` |
 | `tools/` | what a coworker gets, per app | documentation, generated |
 | `mcp.conf.example`, `servers/example.conf` | the settings, as examples | copy them to the config folder |
 
@@ -99,7 +116,8 @@ The real settings live outside this repo, in a config folder: `../rerun-mcp-conf
 1. `mkdir -p ../rerun-mcp-conf/servers && cp mcp.conf.example ../rerun-mcp-conf/mcp.conf`: the settings every
    server shares.
 2. Register the two Microsoft apps in your tenant: `scripts/rerun-azure-apps.sh` in Azure Cloud Shell (`plan`,
-   then `run`). It prints the two app IDs for each `servers/<name>.conf`.
+   then `run`). It prints the two app IDs for each `servers/<name>.conf`. Run it again once the server's legal
+   pages are up (`LEGAL_*`, step 3 of `mcp-apps.sh`): it sets the brand name and the links to them.
 3. Gmail (optional): see [docs/gmail-setup.md](docs/gmail-setup.md).
 4. Test mailboxes (optional, for [docs/tool-tests.md](docs/tool-tests.md)):
    `scripts/rerun-azure-apps.sh test-mailboxes plan|run <tester@yourcompany.com>` in Azure Cloud Shell. Three
@@ -114,7 +132,9 @@ The real settings live outside this repo, in a config folder: `../rerun-mcp-conf
    including the line for the proxy. Once per server: DNS `*.apps.rerun.<domain>` and one Caddy site for it
    (see [Proxy](#proxy-one-site-for-every-app)); after that a new app is one line in its map.
    A server on a LAN whose DNS rewrite hands out private addresses sets `MCP_PUBLIC_DNS=yes`.
-3. `bash scripts/deploy.sh <name> run`: builds and starts the containers and puts the apps in Rerun's catalog.
+3. `bash scripts/deploy.sh <name> run`: builds and starts the containers, renders the legal pages and puts the
+   apps in Rerun's catalog. The pages need one route in the proxy's site for `RERUN_APP_URL`, which the run
+   prints until `<RERUN_APP_URL>/legal/` answers.
 4. A new server's Rerun URL needs its return address at Microsoft: run `scripts/rerun-azure-apps.sh run` again.
    It takes every `RERUN_APP_URL` from the config folder's `servers/*.conf`, or `RERUN_URLS` / `mail-apps.env`.
 

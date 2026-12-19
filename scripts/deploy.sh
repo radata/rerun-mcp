@@ -76,9 +76,10 @@ cp -R server/. "$STAGE/"
 cp docs/tool-tests.md tools/ms365.md "$STAGE/tests/"
 echo "== $SERVER: $WHERE  ~/$DIR  (rerun-mcp $(tr -d '[:space:]' < server/VERSION))"
 
-# The two loopback ports must be free, or already ours.
-for v in MS365_WORK_PORT MS365_PERSONAL_PORT; do
-  p=$(sed -n "s/^$v=//p" "$CONF")
+# The loopback ports must be free, or already ours (LEGAL_PORT only when set).
+for v in MS365_WORK_PORT MS365_PERSONAL_PORT LEGAL_PORT; do
+  p=$(sed -n "s/^$v=//p" "$CONF" | tr -d "\"'")
+  [ -n "$p" ] || continue
   owner=$(on "docker ps --format '{{.Names}} {{.Ports}}' | grep -F '127.0.0.1:$p->' | cut -d' ' -f1" || true)
   if [ -n "$owner" ] && [[ $owner != rerun-mcp-* ]]; then echo "port $p is taken by $owner: change $v in $CONF" >&2; exit 1; fi
   if [ -z "$owner" ] && on "ss -Hltn 'sport = :$p' | grep -q ."; then echo "port $p is in use on $SERVER: change $v in $CONF" >&2; exit 1; fi
@@ -87,9 +88,11 @@ echo "   ports free (or already ours)"
 
 on "mkdir -p ~/$DIR && cd ~/$DIR && tar -xzf -" < <(tar -C "$STAGE" -cz .)
 echo "   files copied"
-# The deployed folder holds exactly server/ + mcp.conf: whatever else is there is left over from
+# The deployed folder holds exactly server/ + mcp.conf (+ legal-site/): whatever else is there is left over from
 # an older layout (a removed or renamed file) and goes, so nobody runs a stale copy by mistake.
-KEEP=$(ls -A "$STAGE" | tr '\n' ' ')
+# legal-site/ is made on the server (mcp-apps.sh renders the legal pages into it) and mounted by the
+# legal container: it stays.
+KEEP="$(ls -A "$STAGE" | tr '\n' ' ') legal-site"
 gone=$(on "cd ~/$DIR && for f in \$(ls -A); do case ' $KEEP ' in *\" \$f \"*) ;; *) rm -rf -- \"\$f\" && echo \"\$f\" ;; esac; done" | tr '\n' ' ')
 [ -z "${gone// /}" ] || echo "   removed, no longer part of it: $gone"
 on "cd ~/$DIR && bash mcp-apps.sh $MODE"

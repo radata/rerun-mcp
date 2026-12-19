@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="rerun-mcp-legal {{VERSION}}">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>{{TITLE}} · {{BRAND}}</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #5f6368; --line: #d9dce1; --bg: #fff; --accent: #2457c5; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #e8eaed; --muted: #9aa0a6; --line: #3c4043; --bg: #17181a; --accent: #8ab4f8; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 46rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: .75rem; margin-bottom: 1.5rem; }
+  header .brand { font-weight: 600; }
+  nav a { margin-right: .9rem; }
+  a { color: var(--accent); }
+  h1 { font-size: 1.7rem; line-height: 1.25; margin: 0 0 .5rem; }
+  h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .93rem; margin: .5rem 0 1rem; }
+  th, td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); padding: .4rem .5rem .4rem 0; }
+  code { font-size: .88em; overflow-wrap: anywhere; }
+  .muted, footer { color: var(--muted); font-size: .9rem; }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; margin: 1rem 0; }
+  footer { border-top: 1px solid var(--line); margin-top: 3rem; padding-top: .75rem; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <span class="brand">{{BRAND}}</span>
+  <nav>{{NAV}} <a href="{{SWITCH}}" hreflang="{{OTHER_LANG}}">{{OTHER_LANG_NAME}}</a></nav>
+</header>
+{{BODY}}
+<footer>{{COMPANY}} · <a href="mailto:{{CONTACT}}">{{CONTACT}}</a> · {{UPDATED_LABEL}} {{UPDATED}}</footer>
+</main>
+</body>
+</html>

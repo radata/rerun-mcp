@@ -4,6 +4,7 @@
 #   ms365-work       the guard (guard.mjs) in front of ms365-work-server: one connection = one mailbox
 #   ms365-work-server Microsoft 365 (work and school accounts), authority /organizations
 #   ms365-personal   Outlook.com and other personal Microsoft accounts, authority /consumers
+#   legal            the apps' privacy statement, terms and admin page (static), <RERUN_APP_URL>/legal/
 #
 # Both: mail and calendar only (no Teams/SharePoint/files), read and send. Mail rules are
 # read only (Dockerfile.ms365). --no-delete (since 0.207.0): no tool that sends an HTTP DELETE
@@ -76,3 +77,25 @@ services:
       MS365_MCP_ALLOWED_REDIRECT_URIS: ${RERUN_APP_URL:?set in mcp.conf}/api/mcp/oauth/callback
     ports:
       - "127.0.0.1:${MS365_PERSONAL_PORT:?set in mcp.conf}:3000"
+
+  # The legal pages of the two Microsoft apps (privacy, terms, IT administrators), static files that
+  # mcp-apps.sh renders into legal-site/ (legal-render.sh). The proxy sends <RERUN_APP_URL>/legal/* here;
+  # Microsoft links to them from the sign-in screen. Started only when LEGAL_PORT is set in mcp.conf.
+  legal:
+    image: busybox:1.37
+    container_name: rerun-mcp-legal
+    restart: ${MCP_RESTART:-unless-stopped}
+    command: ["httpd", "-f", "-p", "3000", "-h", "/www"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./legal-site:/www:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/legal/index.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    ports:
+      - "127.0.0.1:${LEGAL_PORT:-53022}:3000"
